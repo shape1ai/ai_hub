@@ -26,6 +26,13 @@
   .\scripts\add-model.ps1 -Name gpt-7-luna -InputPrice 0.10 -OutputPrice 0.50 -CachedPrice 0.01 -Description "最便宜、最快：日常文書"
 .EXAMPLE
   .\scripts\add-model.ps1 -Name gpt-6-luna -Remove
+
+.PARAMETER DisplayName
+  同仁在模型選單看到的名稱（例如 "Luna 2｜快速"）。省略時用模型代號。
+
+.PARAMETER Effort
+  推理程度預設值：low（預設，快、省）、medium、high，或 none。
+  「思考」「深度思考」等選項請依維運手冊在管理者面板另外新增。
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Name,
@@ -33,6 +40,8 @@ param(
     [double]$OutputPrice = -1,
     [double]$CachedPrice = -1,
     [string]$Description = '',
+    [string]$DisplayName = '',
+    [ValidateSet('low', 'medium', 'high', 'none', 'default')][string]$Effort = 'low',
     [ValidateSet('openai', 'gemini')][string]$Provider = 'openai',
     [switch]$Remove,
     [switch]$SkipTest
@@ -97,17 +106,24 @@ from open_webui.models.models import Models, ModelForm
 from open_webui.models.access_grants import AccessGrants
 
 name, action, desc = os.environ["AIHUB_MODEL"], os.environ["AIHUB_ACTION"], os.environ.get("AIHUB_DESC") or None
+display = os.environ.get("AIHUB_DISPLAY") or name
+effort = os.environ.get("AIHUB_EFFORT") or ""
 s = SessionLocal()
 admin = s.execute(text('SELECT id FROM "user" WHERE role = \'admin\' ORDER BY created_at LIMIT 1')).scalar()
-refs = [r[0] for r in s.execute(text(
+names = [name]
+if action == "remove":
+    # 以這個模型為底的「思考」「深度思考」等選項也一起移除，避免留下指向已刪除模型的選項
+    names += [r[0] for r in s.execute(text("SELECT id FROM model WHERE base_model_id = :n"), {"n": name})]
+refs = sorted({r[0] for n in names for r in s.execute(text(
     "SELECT key FROM config WHERE key IN ('ui.default_models','task.model.default','task.model.external') "
-    "AND value::text = :v"), {"v": json.dumps(name)})]
+    "AND value::text = :v"), {"v": json.dumps(n)})})
 s.close()
 
 async def main():
     grants = [{"principal_type": "user", "principal_id": "*", "permission": "read"}]
     if action == "add":
-        form = ModelForm(id=name, base_model_id=None, name=name, meta={"description": desc}, params={},
+        params = {"reasoning_effort": effort} if effort and effort != "default" else {}
+        form = ModelForm(id=name, base_model_id=None, name=display, meta={"description": desc}, params=params,
                          access_grants=grants, is_active=True)
         if await Models.get_model_by_id(name):
             await Models.update_model_by_id(name, form, user_id=admin)
@@ -117,18 +133,19 @@ async def main():
         m = await Models.get_model_by_id(name)
         print(json.dumps({"ok": bool(m and m.is_active), "refs": refs}))
     else:
-        if await Models.get_model_by_id(name):
-            await AccessGrants.revoke_all_access("model", name)
-            ok = await Models.delete_model_by_id(name)
-        else:
-            ok = True
-        print(json.dumps({"ok": bool(ok), "refs": refs}))
+        ok = True
+        for n in names:
+            if await Models.get_model_by_id(n):
+                await AccessGrants.revoke_all_access("model", n)
+                ok = bool(await Models.delete_model_by_id(n)) and ok
+        print(json.dumps({"ok": ok, "refs": refs, "removed": names}))
 
 asyncio.run(main())
 '@
     $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
-        $out = $py | docker compose exec -T -w /app/backend -e "AIHUB_MODEL=$ModelName" -e "AIHUB_ACTION=$Action" -e "AIHUB_DESC=$Desc" open-webui python - 2>$null
+        $out = $py | docker compose exec -T -w /app/backend -e "AIHUB_MODEL=$ModelName" -e "AIHUB_ACTION=$Action" -e "AIHUB_DESC=$Desc" `
+            -e "AIHUB_DISPLAY=$DisplayName" -e "AIHUB_EFFORT=$Effort" open-webui python - 2>$null
     } finally { $ErrorActionPreference = $prev }
     $json = @($out) | Where-Object { "$_".TrimStart().StartsWith('{') } | Select-Object -Last 1
     if (-not $json) { return $null }
@@ -175,7 +192,11 @@ try {
             $end = $at + 1
             while ($end -lt $lines.Count -and $lines[$end] -match '^    ') { $end++ }
             $start = $at
-            if ($start -gt 0 -and $lines[$start - 1] -match '^  # \[add-model\] ') { $start-- }
+            if ($start -gt 0 -and $lines[$start - 1] -match '^  # \[add-model\] ') {
+                $start--
+                # 新增時區塊後面多加了一個空行，移除時一起拿掉，避免空行越積越多
+                if ($end -lt $lines.Count -and $lines[$end] -eq '') { $end++ }
+            }
             $keep = @()
             if ($start -gt 0) { $keep += $lines[0..($start - 1)] }
             if ($end -lt $lines.Count) { $keep += $lines[$end..($lines.Count - 1)] }
@@ -187,7 +208,7 @@ try {
         }
         Write-Step '從 Open WebUI 移除'
         $r = Invoke-OpenWebUIModel 'remove' $Name ''
-        if ($r -and $r.ok) { Write-Ok '已移除，同仁的模型選單不再出現它' } else { Write-Warn2 '自動移除失敗，請到 Open WebUI 管理者面板 → 設定 → 模型 手動刪除。' }
+        if ($r -and $r.ok) { Write-Ok ('已移除，同仁的模型選單不再出現：' + (@($r.removed) -join '、')) } else { Write-Warn2 '自動移除失敗，請到 Open WebUI 管理者面板 → 設定 → 模型 手動刪除。' }
         if ($r -and $r.refs -and @($r.refs).Count -gt 0) {
             Write-Fail ("注意：它還是「" + ((@($r.refs) | ForEach-Object { @{ 'ui.default_models' = '新對話預設模型'; 'task.model.default' = '背景任務模型'; 'task.model.external' = '背景任務模型' }[$_] } | Select-Object -Unique) -join '、') + "」。請到管理者面板改成其他模型（預設模型：設定 → 模型 右上角；任務模型：設定 → 介面）。")
         }
@@ -258,7 +279,7 @@ try {
 
     Write-Step '在 Open WebUI 開啟並公開給所有同仁'
     $r = Invoke-OpenWebUIModel 'add' $Name $Description
-    if ($r -and $r.ok) { Write-Ok '完成，同仁重新整理頁面就會在模型選單看到它' }
+    if ($r -and $r.ok) { Write-Ok "完成，同仁重新整理頁面就會在模型選單看到它（推理程度預設：$Effort）" }
     else { Write-Warn2 '自動設定失敗，請到 Open WebUI 管理者面板 → 設定 → 模型：把它打開並設為公開。' }
 
     Write-Host ''
