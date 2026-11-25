@@ -118,7 +118,7 @@ litellm_settings:
     - x-openwebui-chat-id
 
   # ---- 階段 3：每人每月預算（由 scripts/set-budgets.ps1 開啟，不要手動改這一行）----
-  # max_end_user_budget_id: ai-hub-default-person
+  max_end_user_budget_id: ai-hub-default-person
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
