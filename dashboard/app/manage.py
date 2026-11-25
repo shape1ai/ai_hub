@@ -26,7 +26,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{u['username']}\t{u['role']}\t{u['created_at']}")
         return 0
 
-    password = sys.stdin.readline().rstrip("\r\n")
+    # Windows PowerShell 5.1 透過管線傳文字時會在最前面加上 BOM（﻿），要去掉
+    password = sys.stdin.readline().lstrip("﻿").rstrip("\r\n")
     problem = store.password_problem(password)
     if problem:
         print(f"錯誤：{problem}", file=sys.stderr)

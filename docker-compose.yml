@@ -135,7 +135,8 @@ services:
     volumes:
       - open-webui-data:/app/backend/data
     ports:
-      - "${OPENWEBUI_PORT:-3000}:8080"
+      # 預設只對本機開放；階段 6 把 .env 的 LAN_BIND 改成 0.0.0.0 才開放給同仁
+      - "${LAN_BIND:-127.0.0.1}:${OPENWEBUI_PORT:-3000}:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -168,7 +169,7 @@ services:
     volumes:
       - dashboard-data:/data
     ports:
-      - "${DASHBOARD_PORT:-3001}:8000"
+      - "${LAN_BIND:-127.0.0.1}:${DASHBOARD_PORT:-3001}:8000"
     depends_on:
       postgres:
         condition: service_healthy

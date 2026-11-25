@@ -15,6 +15,7 @@
 | `dashboard` | 自製中文花費儀表板（FastAPI + Chart.js） | 區域網路 `:3001` |
 
 設定都在 `docker-compose.yml`、`litellm/config.yaml`、`.env`（不進 git）。
+`:3000`、`:3001` 綁定的位址由 `.env` 的 `LAN_BIND` 決定：`127.0.0.1`（預設，只有主機）或 `0.0.0.0`（開放給公司網路，階段 6 才改）。
 
 ## 記帳怎麼運作
 

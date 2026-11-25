@@ -123,6 +123,7 @@ def fetch_rows(start: date, end: date) -> list[SpendRow]:
                 SELECT "startTime", spend, model_group, model, call_type, request_tags, end_user
                 FROM "LiteLLM_SpendLogs"
                 WHERE "startTime" >= %s AND "startTime" < %s
+                  AND status IS DISTINCT FROM 'failure'
                 ORDER BY "startTime"
                 """,
                 (lo, hi),
@@ -170,7 +171,8 @@ def sum_spend(start: date, end: date) -> float:
     with _connect(LITELLM_DB_URL) as conn, conn.cursor() as cur:
         cur.execute(
             'SELECT COALESCE(SUM(spend), 0) FROM "LiteLLM_SpendLogs" '
-            'WHERE "startTime" >= %s AND "startTime" < %s',
+            'WHERE "startTime" >= %s AND "startTime" < %s '
+            "AND status IS DISTINCT FROM 'failure'",
             (lo, hi),
         )
         return float(cur.fetchone()[0] or 0)
