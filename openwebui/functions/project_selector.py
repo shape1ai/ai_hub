@@ -1,14 +1,15 @@
 """
 title: 專案選單（AI Hub 記帳）
 author: ai-hub
-version: 1.0.0
-description: 同仁在聊天畫面右上角「控制項」→ Valves 選「目前專案」；每筆請求自動貼上專案標籤（project:專案名），LiteLLM 依此記帳。專案 = Open WebUI 群組。
+version: 1.1.1
+description: 同仁在輸入框旁「控制選項」→ 設定項目 → 函式 → 專案選單，選「目前專案」；每筆請求自動貼上專案標籤（project:專案名），LiteLLM 依此記帳。專案 = Open WebUI 群組。
 """
 
 # =====================================================================
 # 安裝方式（管理者）：
 #   管理者面板 → 函式（Functions）→ ＋ → 貼上本檔全部內容 → 儲存
 #   → 打開「啟用」→ 在「⋯」選單打開「全域（Global）」，讓所有模型都套用。
+#   （函式 ID 請用 project_selector）
 #
 # 專案規則（與儀表板共用，改規則要兩邊一起改）：
 #   * 每個 Open WebUI「群組」就是一個專案，群組名稱 = 專案名稱。
@@ -22,6 +23,7 @@ description: 同仁在聊天畫面右上角「控制項」→ Valves 選「目�
 # 花費仍然會記到人，只是專案會變成未分類。
 # =====================================================================
 
+import asyncio
 import logging
 from typing import Optional
 
@@ -42,37 +44,36 @@ def _is_project_group(name: str) -> bool:
     )
 
 
-def _group_name(group) -> str:
-    if isinstance(group, dict):
-        return str(group.get("name") or "")
-    return str(getattr(group, "name", "") or "")
+def _member_group_names(user_id: str) -> list:
+    """直接查資料庫：使用者「直接」所屬的群組名稱（唯讀）。
 
+    Open WebUI 0.13 起群組相關函式都改成 async，但下拉選單的選項函式必須是同步的，
+    所以這裡用 Open WebUI 內建的同步資料庫連線，兩個地方共用同一個查法。
+    資料表：group（群組）、group_member（成員）。升級 Open WebUI 後若選單變空，先檢查這兩個表。
+    """
+    from sqlalchemy import text  # Open WebUI 內建
+    from open_webui.internal.db import SessionLocal  # 只在 Open WebUI 裡面才有
 
-def _member_groups(user_id: str) -> list:
-    """取得使用者所屬的群組。不同版本的 Open WebUI 函式名稱略有不同，逐一嘗試。"""
-    from open_webui.models.groups import Groups  # 只在 Open WebUI 裡面才有
-
-    if hasattr(Groups, "get_groups_by_member_id"):
-        return list(Groups.get_groups_by_member_id(user_id) or [])
-
-    # 備援：列出全部群組，自己檢查成員
-    groups = []
-    for g in Groups.get_groups() or []:
-        member_ids = None
-        if hasattr(Groups, "get_group_user_ids_by_id"):
-            member_ids = Groups.get_group_user_ids_by_id(getattr(g, "id", None))
-        if member_ids is None:
-            member_ids = getattr(g, "user_ids", None) or []
-        if user_id in (member_ids or []):
-            groups.append(g)
-    return groups
+    session = SessionLocal()
+    try:
+        rows = session.execute(
+            text(
+                'SELECT g.name FROM "group" g '
+                "JOIN group_member m ON m.group_id = g.id "
+                "WHERE m.user_id = :uid"
+            ),
+            {"uid": user_id},
+        )
+        return [str(r[0] or "") for r in rows]
+    finally:
+        session.close()
 
 
 def project_names_for_user(user_id: Optional[str]) -> list:
     """回傳這位使用者可以選的專案名稱（已排序）。"""
     if not user_id:
         return []
-    names = {_group_name(g).strip() for g in _member_groups(user_id)}
+    names = {n.strip() for n in _member_group_names(user_id)}
     return sorted(n for n in names if _is_project_group(n))
 
 
@@ -105,7 +106,7 @@ class Filter:
     def __init__(self):
         self.valves = self.Valves()
 
-    def inlet(self, body: dict, __user__: Optional[dict] = None) -> dict:
+    async def inlet(self, body: dict, __user__: Optional[dict] = None) -> dict:
         user = __user__ or {}
         user_valves = user.get("valves")
         selected = getattr(user_valves, "current_project", None) or UNCLASSIFIED
@@ -113,7 +114,8 @@ class Filter:
 
         if selected != UNCLASSIFIED:
             try:
-                allowed = project_names_for_user(user.get("id"))
+                # 同步的資料庫查詢放到背景執行緒，避免卡住 Open WebUI
+                allowed = await asyncio.to_thread(project_names_for_user, user.get("id"))
             except Exception:
                 # 查不到群組時不擋同仁工作，但記為未分類並留下紀錄
                 log.exception("[專案選單] 檢查專案權限失敗，本筆記為未分類")
@@ -123,7 +125,7 @@ class Filter:
             if allowed is not None and selected not in allowed:
                 raise Exception(
                     f"你不在專案「{selected}」，或這個專案已結案。"
-                    "請到右上角「控制項」→ Valves →「專案選單」重新選擇目前專案。"
+                    "請到輸入框旁「控制選項」→ 設定項目 → 函式 →「專案選單」重新選擇目前專案。"
                 )
 
         # 一律覆寫，不接受使用者自己送來的標籤（避免記到別人的專案）
