@@ -27,6 +27,8 @@
   - Open WebUI 0.13 的 Groups API 是 async，下拉選單選項函式必須同步，所以群組查詢用 `open_webui.internal.db.SessionLocal` 直接查 `"group"` + `group_member`。升級 Open WebUI 後先確認這兩個表與 `Folders`/`Chats.get_chat_folder_id` 還在。
   - 外掛的安裝版本在 Open WebUI 資料庫裡；改了 repo 的檔案要再貼到管理者面板 → 函式（ID `project_selector`）。
 - **背景請求**（自動標題等）沒有專案標籤：LiteLLM 用 `extra_spend_tag_headers: [x-openwebui-chat-id]` 記下對話編號，儀表板用同一對話的專案補上。
+- **圖片／影片**：GPT-6 在對話中用原生工具 `generate_image` 生圖時，圖片請求**沒有**對話編號也沒有專案標籤（只有人）。儀表板用「同一人前後 `MEDIA_MATCH_SECONDS`（120 秒）內最近的有專案標籤請求」補上專案（`dashboard/app/data.py`）。
+- **生圖預設**：`litellm/config.yaml` 的 簡報橫式／方形／直式／草稿／精修 都是 `gpt-image-2.6-flare` 的別名（YAML anchor 共用價格）；尺寸與 quality 設在 Open WebUI 圖片設定的五條連線（slide/square/portrait/draft/hq）。這五個名稱在 Open WebUI 模型清單是停用的。
 - **預算政策（管理者 2026-11-25 決定）**：LiteLLM 不設任何預算、不擋人也不擋專案。唯一的硬上限是 OpenAI 後台的全公司每月上限。每人（本月至今）與每專案（累計）只在儀表板標紅，提醒金額存在儀表板的 SQLite 設定（`person_monthly_alert`、`project_alerts`）。不要重新加回 LiteLLM 的 `max_end_user_budget_id`，除非管理者要求。
 
 ## 常用指令（在專案資料夾的 PowerShell）

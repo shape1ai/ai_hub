@@ -26,6 +26,7 @@ TAG_PREFIX = "project:"
 CLOSED_PREFIX = "[結案]"
 NON_PROJECT_PREFIX = "[非專案]"
 UNKNOWN_PERSON = "（未知）"
+MEDIA_MATCH_SECONDS = 120  # 沒標籤的圖片／影片，找同一人前後 2 分鐘內有專案標籤的請求
 HISTORY_START = date(2026, 1, 1)  # 平台啟用前沒有資料；專案累計從這天算起
 
 CATEGORIES = ("文字", "圖片", "影片")
@@ -147,12 +148,30 @@ def fetch_rows(start: date, end: date) -> list[SpendRow]:
             chat_projects[chat_id][project] += 1
         parsed.append((started, spend, model_group or model, call_type, end_user, project, chat_id))
 
-    # 第二輪：沒有專案標籤的背景請求（例如自動產生標題），依同一個對話歸回專案
+    # 每個人「有專案標籤」的請求時間，給下面的圖片／影片配對用
+    tagged_by_person: dict[str, list] = defaultdict(list)
+    for started, _s, _m, _c, end_user, project, _chat in parsed:
+        if project and end_user:
+            tagged_by_person[end_user].append((started, project))
+
+    # 第二輪：補上沒有專案標籤的請求
+    #  1. 背景請求（例如自動產生標題）：依同一個對話編號歸回專案
+    #  2. 圖片／影片：模型在對話中自己呼叫生圖工具時，Open WebUI 不會帶對話編號，
+    #     改用「同一個人、前後 2 分鐘內最接近的一筆有專案標籤的請求」歸回專案
+    #     （生圖一定發生在一輪對話中間，那一輪的文字請求帶有專案標籤）
     rows = []
     for started, spend, model, call_type, end_user, project, chat_id in parsed:
         if not project and chat_id in chat_projects:
             counts = chat_projects[chat_id]
             project = max(counts, key=counts.get)
+        if not project and end_user and category_of(call_type) != "文字":
+            nearby = [
+                (abs((t - started).total_seconds()), p)
+                for t, p in tagged_by_person.get(end_user, [])
+                if abs((t - started).total_seconds()) <= MEDIA_MATCH_SECONDS
+            ]
+            if nearby:
+                project = min(nearby)[1]
         rows.append(
             SpendRow(
                 when=to_local(started),

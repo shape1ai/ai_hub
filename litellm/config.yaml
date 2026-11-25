@@ -83,16 +83,35 @@ model_list:
   # 這兩個也會出現在 Open WebUI 的聊天模型清單，請在管理者面板 → 模型 把它們隱藏。
   # gpt-image-2.6-flare：2026-10 最新版，價格與 gpt-image-2 相同（圖片輸入 $8、圖片輸出 $30、文字輸入 $5 / 每 100 萬 tokens）
   - model_name: gpt-image
-    litellm_params:
+    litellm_params: &gpt_image_params
       model: openai/gpt-image-2.6-flare
       api_key: os.environ/OPENAI_API_KEY
-    model_info:
+    model_info: &gpt_image_info
       mode: image_generation
       input_cost_per_token: 0.000005
       cache_read_input_token_cost: 0.00000125
       input_cost_per_image_token: 0.000008
       cache_read_input_image_token_cost: 0.000002
       output_cost_per_image_token: 0.00003
+
+  # 生圖預設組合：同一個圖片模型、同樣價格，只是名稱不同，方便同仁在生圖時挑格式，
+  # 儀表板「依模型」也看得出各格式用了多少。尺寸與品質設在 Open WebUI 管理者面板 → 設定 → 圖片
+  # （每個預設一條連線）。新增／改名要兩邊一起改，見維運手冊「生圖預設」。
+  - model_name: 簡報橫式
+    litellm_params: *gpt_image_params
+    model_info: *gpt_image_info
+  - model_name: 方形
+    litellm_params: *gpt_image_params
+    model_info: *gpt_image_info
+  - model_name: 直式
+    litellm_params: *gpt_image_params
+    model_info: *gpt_image_info
+  - model_name: 草稿
+    litellm_params: *gpt_image_params
+    model_info: *gpt_image_info
+  - model_name: 精修
+    litellm_params: *gpt_image_params
+    model_info: *gpt_image_info
   - model_name: nano-banana
     litellm_params:
       model: gemini/gemini-3.1-flash-image
