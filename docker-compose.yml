@@ -1,0 +1,196 @@
+# =====================================================================
+# AI Hub：Open WebUI + LiteLLM + PostgreSQL + 中文儀表板
+#
+# 啟動 / 更新：docker compose up -d
+# 停止：      docker compose stop
+# 嚴禁：      docker compose down -v（-v 會刪掉所有對話與花費紀錄）
+#
+# 映像檔一律固定「版本號 + digest」，不用 latest。
+# LiteLLM 曾在 2026 年 10 月發生 latest / main-stable 標籤遭植入惡意程式的事件，
+# 升級前請先看維運手冊「升級與回滾」。
+# =====================================================================
+name: ai-hub
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  # ------------------------------------------------------------------
+  # PostgreSQL：LiteLLM 與 Open WebUI 各有自己的資料庫與帳號；不對外開放任何連接埠
+  # ------------------------------------------------------------------
+  postgres:
+    image: postgres:17.7-alpine@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?請先執行 scripts/init-env.ps1}
+      LITELLM_DB_PASSWORD: ${LITELLM_DB_PASSWORD:?請先執行 scripts/init-env.ps1}
+      OPENWEBUI_DB_PASSWORD: ${OPENWEBUI_DB_PASSWORD:?請先執行 scripts/init-env.ps1}
+      DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?請先執行 scripts/init-env.ps1}
+      TZ: ${TZ:-Asia/Taipei}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      # 只在資料庫第一次建立時執行：建立各服務的資料庫與帳號
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - db
+    logging: *default-logging
+
+  # ------------------------------------------------------------------
+  # LiteLLM：記帳閘道器。只對本機開放 127.0.0.1:4000，同仁連不到
+  # ------------------------------------------------------------------
+  litellm:
+    image: ghcr.io/berriai/litellm:v1.108.17@sha256:66707268642c14e7fcbe69f7495fa2c243df2b4e5459dc0c3989268ab81f3289
+    restart: unless-stopped
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      DATABASE_URL: postgresql://litellm:${LITELLM_DB_PASSWORD}@postgres:5432/litellm
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?請先執行 scripts/init-env.ps1}
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?請先執行 scripts/init-env.ps1}
+      # 某家留空 = 只有那一家的模型會失敗，不影響其他服務
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      STORE_MODEL_IN_DB: "False"
+      TZ: ${TZ:-Asia/Taipei}
+    volumes:
+      - ./litellm/config.yaml:/app/config.yaml:ro
+    ports:
+      - "127.0.0.1:4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - python3 -c "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness', timeout=5)" || python -c "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+    networks:
+      - db
+      - egress
+    logging: *default-logging
+
+  # ------------------------------------------------------------------
+  # Open WebUI：同仁使用的聊天網頁
+  # 注意：以下多數設定只在「第一次啟動」時寫入資料庫，之後改要到管理者面板改
+  # ------------------------------------------------------------------
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:v0.13.4@sha256:d5168bfbc28609eff5bea1b438dd864cf64d185cf6582c02244865e18385b901
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://openwebui:${OPENWEBUI_DB_PASSWORD}@postgres:5432/openwebui
+      WEBUI_SECRET_KEY: ${WEBUI_SECRET_KEY:?請先執行 scripts/init-env.ps1}
+      WEBUI_URL: ${WEBUI_URL:-http://localhost:3000}
+      WEBUI_NAME: AI Hub
+      DEFAULT_LOCALE: zh-TW
+      TZ: ${TZ:-Asia/Taipei}
+
+      # 只用一條連線接 LiteLLM，用專用金鑰（不是主金鑰）
+      ENABLE_OLLAMA_API: "false"
+      ENABLE_OPENAI_API: "true"
+      OPENAI_API_BASE_URL: http://litellm:4000/v1
+      # 由 scripts/setup.ps1 產生；第一次一定要用 setup.ps1 啟動，否則 Open WebUI 會記住空白金鑰
+      OPENAI_API_KEY: ${OPENWEBUI_LITELLM_KEY:-}
+      ENABLE_DIRECT_CONNECTIONS: "false"
+
+      # 把登入者身分（email）轉送給 LiteLLM 記帳；同仁無法自行修改
+      ENABLE_FORWARD_USER_INFO_HEADERS: "true"
+
+      # 帳號：新帳號需管理者核准；密碼至少 8 碼、含 1 個數字與 1 個小寫英文字母
+      ENABLE_SIGNUP: "true"
+      DEFAULT_USER_ROLE: pending
+      ENABLE_PASSWORD_VALIDATION: "true"
+      PASSWORD_VALIDATION_REGEX_PATTERN: "^(?=.*[a-z])(?=.*\\d).{8,}$$"
+      PASSWORD_VALIDATION_HINT: 密碼至少 8 碼，且包含 1 個數字與 1 個小寫英文字母
+      ENABLE_ADMIN_CHAT_ACCESS: ${ENABLE_ADMIN_CHAT_ACCESS:-true}
+
+      # 關閉用不到的功能
+      ENABLE_COMMUNITY_SHARING: "false"
+      ENABLE_CODE_EXECUTION: "false"
+      ENABLE_CODE_INTERPRETER: "false"
+      ENABLE_EVALUATION_ARENA_MODELS: "false"
+      USER_PERMISSIONS_WORKSPACE_TOOLS_ACCESS: "false"
+      USER_PERMISSIONS_CHAT_ALLOW_PUBLIC_SHARING: "false"
+      # 背景小任務也會花錢、而且記不到專案：只保留自動標題
+      ENABLE_TAGS_GENERATION: "false"
+      ENABLE_FOLLOW_UP_GENERATION: "false"
+      ENABLE_AUTOCOMPLETE_GENERATION: "false"
+
+      # 不回傳使用統計給第三方
+      SCARF_NO_ANALYTICS: "true"
+      DO_NOT_TRACK: "true"
+      ANONYMIZED_TELEMETRY: "false"
+    volumes:
+      - open-webui-data:/app/backend/data
+    ports:
+      - "${OPENWEBUI_PORT:-3000}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      litellm:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    networks:
+      - db
+      - egress
+    logging: *default-logging
+
+  # ------------------------------------------------------------------
+  # 中文儀表板：老闆與管理者看花費。只用唯讀資料庫帳號
+  # ------------------------------------------------------------------
+  dashboard:
+    build: ./dashboard
+    image: ai-hub-dashboard:1.0.0
+    restart: unless-stopped
+    environment:
+      LITELLM_DB_URL: postgresql://dashboard_ro:${DASHBOARD_DB_PASSWORD}@postgres:5432/litellm
+      OPENWEBUI_DB_URL: postgresql://dashboard_ro:${DASHBOARD_DB_PASSWORD}@postgres:5432/openwebui
+      DASHBOARD_SECRET_KEY: ${DASHBOARD_SECRET_KEY:?請先執行 scripts/init-env.ps1}
+      DASHBOARD_DATA_DIR: /data
+      TZ: ${TZ:-Asia/Taipei}
+    volumes:
+      - dashboard-data:/data
+    ports:
+      - "${DASHBOARD_PORT:-3001}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - db
+      - egress
+    logging: *default-logging
+
+networks:
+  # 資料庫專用網路：不能連外，也不能從主機外連進來
+  db:
+    internal: true
+  # 需要連網際網路（LiteLLM 呼叫 OpenAI / Google）或對區域網路開放連接埠的服務
+  egress: {}
+
+volumes:
+  postgres-data:
+  open-webui-data:
+  dashboard-data:

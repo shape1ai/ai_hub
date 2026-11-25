@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block content %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+{% if overview %}
+<section class="kpis">
+  <div class="kpi">
+    <div class="kpi-label">{{ overview.month_label }}至今花費</div>
+    <div class="kpi-value">{{ overview.mtd | usd }}</div>
+    <div class="kpi-sub">
+      上月同期 {{ overview.last_same | usd }}
+      {% if overview.change_pct is not none %}
+        （<span class="{{ 'up' if overview.change_pct > 0 else 'down' }}">{{ '+' if overview.change_pct > 0 else '' }}{{ overview.change_pct | pct }}</span>）
+      {% endif %}
+    </div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">上月全月</div>
+    <div class="kpi-value">{{ overview.last_full | usd }}</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">佔公司每月預算</div>
+    {% if overview.budget %}
+      <div class="kpi-value {{ 'over' if overview.budget_pct >= 100 else ('warn' if overview.budget_pct >= 80 else '') }}">{{ overview.budget_pct | pct }}</div>
+      <div class="kpi-sub">預算 {{ overview.budget | usd }}</div>
+      <div class="bar"><span style="width: {{ [overview.budget_pct, 100] | min }}%"></span></div>
+    {% else %}
+      <div class="kpi-value">—</div>
+      <div class="kpi-sub">{% if user.role == 'admin' %}<a href="/settings">到設定頁填寫公司每月預算</a>{% else %}尚未設定{% endif %}</div>
+    {% endif %}
+  </div>
+  {% if summary %}
+  <div class="kpi">
+    <div class="kpi-label">「{{ unclassified }}」佔比（文字）</div>
+    <div class="kpi-value {{ 'warn' if summary.unclassified_text_share and summary.unclassified_text_share >= 30 else '' }}">{{ summary.unclassified_text_share | pct }}</div>
+    <div class="kpi-sub">所選期間。太高代表同仁常忘記選專案</div>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="card">
+  <form method="get" action="/" class="range">
+    <label>從 <input type="date" name="start" value="{{ start.isoformat() }}"></label>
+    <label>到 <input type="date" name="end" value="{{ end.isoformat() }}"></label>
+    <button type="submit">查詢</button>
+    <span class="quick">
+      {% for r in ranges %}<a href="/?start={{ r.start.isoformat() }}&end={{ r.end.isoformat() }}">{{ r.label }}</a>{% endfor %}
+    </span>
+    <a class="button secondary" href="/export.csv?start={{ start.isoformat() }}&end={{ end.isoformat() }}">匯出 Excel（CSV）</a>
+  </form>
+  {% if summary %}
+  <p class="muted">所選期間 {{ start.isoformat() }} ～ {{ end.isoformat() }}：共 {{ summary.count }} 筆請求，花費 <strong>{{ summary.total | usd }}</strong></p>
+  {% for note in summary.notes %}<p class="notice">{{ note }}</p>{% endfor %}
+  {% endif %}
+</section>
+
+{% if summary %}
+<section class="card">
+  <h2>每日花費趨勢</h2>
+  <div class="chart"><canvas id="dailyChart"></canvas></div>
+</section>
+
+<section class="card">
+  <h2>依專案</h2>
+  <p class="hint">點專案名稱可展開：誰用了、用哪個模型。紅色＝超過管理者設定的標紅金額（只提醒，不會擋）。</p>
+  <table class="data">
+    <thead><tr><th>專案</th><th>狀態</th><th class="num">次數</th><th class="num">花費</th><th class="num">標紅金額</th></tr></thead>
+    <tbody>
+    {% for p in summary.projects %}
+      <tr class="{{ 'over-row' if p.over else '' }}">
+        <td>
+          {% if p.detail %}
+          <details>
+            <summary>{{ p.name }}</summary>
+            <table class="inner">
+              <thead><tr><th>同仁</th><th>模型</th><th class="num">次數</th><th class="num">花費</th></tr></thead>
+              <tbody>
+              {% for d in p.detail %}
+                <tr><td>{{ d.person }}</td><td>{{ d.model }}</td><td class="num">{{ d.count }}</td><td class="num">{{ d.spend | usd }}</td></tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </details>
+          {% else %}{{ p.name }}{% endif %}
+        </td>
+        <td><span class="status s-{{ p.status }}">{{ p.status }}</span></td>
+        <td class="num">{{ p.count }}</td>
+        <td class="num">{{ p.spend | usd }}</td>
+        <td class="num">{{ p.alert | usd if p.alert is not none else '—' }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">這段期間沒有花費紀錄。</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="grid2">
+  <div class="card">
+    <h2>依人</h2>
+    <p class="hint">個人預算使用率 ＝ 本月至今花費 ÷ 個人每月預算。</p>
+    <table class="data">
+      <thead><tr><th>同仁</th><th class="num">次數</th><th class="num">所選期間花費</th><th>本月預算使用率</th></tr></thead>
+      <tbody>
+      {% for p in summary.people %}
+        <tr>
+          <td>{{ p.person }}</td>
+          <td class="num">{{ p.count }}</td>
+          <td class="num">{{ p.spend | usd }}</td>
+          <td>
+            {% if p.pct is not none %}
+              <div class="bar small {{ 'over' if p.pct >= 100 else ('warn' if p.pct >= 80 else '') }}"><span style="width: {{ [p.pct, 100] | min }}%"></span></div>
+              {{ p.pct | pct }}（{{ p.month_spend | usd }} / {{ p.budget | usd }}）
+            {% else %}<span class="muted">未設預算</span>{% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4" class="muted">這段期間沒有花費紀錄。</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <h2>依類別與模型</h2>
+    <div class="chart small"><canvas id="categoryChart"></canvas></div>
+    <table class="data">
+      <thead><tr><th>模型</th><th>類別</th><th class="num">次數</th><th class="num">花費</th></tr></thead>
+      <tbody>
+      {% for m in summary.models %}
+        <tr><td>{{ m.model }}</td><td>{{ m.category }}</td><td class="num">{{ m.count }}</td><td class="num">{{ m.spend | usd }}</td></tr>
+      {% else %}
+        <tr><td colspan="4" class="muted">這段期間沒有花費紀錄。</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if summary %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+  const daily = {{ summary.daily | tojson }};
+  const categories = {{ summary.categories | tojson }};
+  if (window.Chart) {
+    new Chart(document.getElementById('dailyChart'), {
+      type: 'line',
+      data: {
+        labels: daily.map(d => d.date.slice(5)),
+        datasets: [{ label: '每日花費（美元）', data: daily.map(d => d.spend),
+                     borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,.12)', fill: true, tension: .25 }]
+      },
+      options: { maintainAspectRatio: false, plugins: { legend: { display: false } },
+                 scales: { y: { beginAtZero: true, ticks: { callback: v => '$' + v } } } }
+    });
+    new Chart(document.getElementById('categoryChart'), {
+      type: 'doughnut',
+      data: {
+        labels: Object.keys(categories),
+        datasets: [{ data: Object.values(categories), backgroundColor: ['#2563eb', '#f59e0b', '#10b981'] }]
+      },
+      options: { maintainAspectRatio: false, plugins: { legend: { position: 'right' },
+                 tooltip: { callbacks: { label: c => c.label + '：$' + Number(c.raw).toFixed(2) } } } }
+    });
+  } else {
+    document.querySelectorAll('.chart').forEach(el => el.innerHTML = '<p class="muted">圖表元件載入失敗（主機或這台電腦可能連不到網際網路），表格資料仍正確。</p>');
+  }
+</script>
+{% endif %}
+{% endblock %}

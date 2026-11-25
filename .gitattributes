@@ -1,0 +1,11 @@
+* text=auto
+# 在 Linux 容器內執行的檔案必須是 LF 換行，否則 PostgreSQL 初始化腳本會失敗
+*.sh   text eol=lf
+*.py   text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+Dockerfile text eol=lf
+*.html text eol=lf
+*.txt  text eol=lf
+# Windows PowerShell 腳本
+*.ps1  text eol=crlf

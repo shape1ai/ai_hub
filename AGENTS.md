@@ -1,0 +1,71 @@
+# AGENTS.md：給接手維護的 AI 助手
+
+> 本檔與 `CLAUDE.md` 內容相同；改一份就要同步另一份。
+> 給人看的說明在 `維運手冊.md`（管理者）與 `同仁使用說明.md`（同仁）。
+
+## 這是什麼
+
+公司內部共用的 AI 平台，全部用 Docker 跑在一台 Windows 11 主機上（Docker Desktop + WSL2）：
+
+| 服務 | 用途 | 對外 |
+| --- | --- | --- |
+| `open-webui` | 同仁用的聊天網頁 | 區域網路 `:3000`（Windows 防火牆只開給公司網段） |
+| `litellm` | 記帳閘道器，唯一保存 OpenAI / Gemini 金鑰的地方 | **只有** `127.0.0.1:4000` |
+| `postgres` | 兩個資料庫：`litellm`、`openwebui`；外加唯讀帳號 `dashboard_ro` | 無（`db` 內部網路） |
+| `dashboard` | 自製中文花費儀表板（FastAPI + Chart.js） | 區域網路 `:3001` |
+
+設定都在 `docker-compose.yml`、`litellm/config.yaml`、`.env`（不進 git）。
+
+## 記帳怎麼運作
+
+- **人**：Open WebUI 設 `ENABLE_FORWARD_USER_INFO_HEADERS=true`，後端自動送 `X-OpenWebUI-User-Email`；LiteLLM 用 `general_settings.user_header_mappings`（備援 `user_header_name`）把它當成 end user（customer）。同仁無法偽造，因為 LiteLLM 只接受主機內部連線。
+- **專案**：`openwebui/functions/project_selector.py`（Open WebUI 全域 Filter）。同仁在「控制項 → Valves」選目前專案；inlet 把 `body["tags"]` 覆寫成 `["project:<專案名>"]`，LiteLLM 存進 `LiteLLM_SpendLogs.request_tags`。
+  - 專案＝Open WebUI 群組；`[結案]` 開頭＝結案；`[非專案]` 開頭＝不是專案。外掛與 `dashboard/app/data.py` 用同一套規則，改要一起改。
+  - 送出時再查一次群組成員資格，不是成員就丟例外拒絕。
+  - 沒選＝`內部／未分類`。
+- **背景請求**（自動標題等）沒有專案標籤：LiteLLM 用 `extra_spend_tag_headers: [x-openwebui-chat-id]` 記下對話編號，儀表板用同一對話的專案補上。
+- **每人預算**：LiteLLM `max_end_user_budget_id: ai-hub-default-person`（由 `scripts/set-budgets.ps1` 開啟）。專案預算不會擋（LiteLLM 的 tag 預算封鎖屬企業版），只在儀表板標紅。
+
+## 常用指令（在專案資料夾的 PowerShell）
+
+```powershell
+docker compose ps                      # 狀態
+docker compose logs --tail 200 litellm # 看記錄
+docker compose up -d                   # 啟動／套用設定變更
+docker compose restart litellm         # 改完 litellm/config.yaml 後
+.\scripts\setup.ps1                    # 第一次架設（可重複執行）
+.\scripts\backup.ps1                   # 手動備份
+```
+
+## 不能做的事
+
+- **不要**執行 `docker compose down -v`、`docker volume rm`、`docker system prune --volumes` 或任何會刪除 volume 的指令。
+- **不要**把 LiteLLM 的 4000 埠或 PostgreSQL 對外開放（不要改成 `0.0.0.0` 或加 port）。
+- **不要**印出、記錄、提交 `.env` 內容或任何金鑰；`.env` 不進 git。文件只寫「存在哪個檔案、由誰保管」。
+- **不要**更換 `LITELLM_SALT_KEY`、`WEBUI_SECRET_KEY`（舊資料會讀不出來）。
+- **不要**使用 `latest`、`main-stable` 等浮動映像標籤；一律「版本號 + digest」。LiteLLM 在 2026-10 發生過 `latest`／`main-stable`／`v1.107.0` 遭植入惡意程式事件。
+- **不要**設定 Windows 自動登入；改電源、網路、防火牆、路由器前先問管理者。
+- **不要**讓儀表板帳號讀對話：`dashboard_ro` 只授權 `LiteLLM_SpendLogs`、`LiteLLM_EndUserTable`、`LiteLLM_BudgetTable` 與 Open WebUI 的 `"group"`。
+- 會產生 API 費用的測試，先告知管理者；只用虛構資料。
+
+## 升級
+
+1. 先 `.\scripts\backup.ps1`。
+2. 到 GitHub releases 確認新版本的發佈說明（特別是資料庫遷移）。
+3. 取得新版本 digest，改 `docker-compose.yml` 的 `image:`（版本號與 `@sha256:` 都要改）。
+4. `docker compose up -d`，確認 `docker compose ps` 全部 healthy，再實測聊天與儀表板。
+5. 若儀表板出現「沒有權限」：`.\scripts\grant-dashboard-readonly.ps1`。
+6. 有問題：把 `image:` 改回舊版本，`docker compose up -d`；資料庫遷移不能倒退時，用 `restore.ps1` 還原升級前的備份。
+
+## 檔案地圖
+
+```
+docker-compose.yml               四個服務
+.env.example                     設定範本（真正的 .env 不進 git）
+litellm/config.yaml              模型清單、記帳設定
+postgres/init/                   第一次建立資料庫與帳號（必須是 LF 換行）
+openwebui/functions/             專案選單外掛（貼到 Open WebUI 管理者面板）
+dashboard/                       中文儀表板（app/data.py 統計邏輯、app/main.py 路由）
+scripts/                         PowerShell：setup、預算、備份、還原、主機檢查
+維運手冊.md / 同仁使用說明.md    給人看的文件
+```

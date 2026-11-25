@@ -1,0 +1,80 @@
+# =====================================================================
+# LiteLLM 設定：模型清單與記帳規則
+# 改完後執行：docker compose restart litellm
+#
+# 「model_name」是同仁在 Open WebUI 模型選單看到的名字；
+# 「model」是供應商真正的模型代號。
+# 新增 Claude：申請 Anthropic 金鑰 → .env 加 ANTHROPIC_API_KEY →
+#   docker-compose.yml 的 litellm.environment 加同名變數 → 在下面照格式加一段
+#   （model: anthropic/<模型代號>）→ 重啟 litellm。其他設定不用動。
+# =====================================================================
+
+model_list:
+  # ---------------- OpenAI：文字 ----------------
+  # 【待管理者決定】實際開放哪幾個；建議每家 2–3 個。以下為建議起點。
+  - model_name: gpt-5.5
+    litellm_params:
+      model: openai/gpt-5.5
+      api_key: os.environ/OPENAI_API_KEY
+  - model_name: gpt-5.4-mini
+    litellm_params:
+      model: openai/gpt-5.4-mini
+      api_key: os.environ/OPENAI_API_KEY
+
+  # ---------------- Google Gemini：文字 ----------------
+  - model_name: gemini-3.5-flash
+    litellm_params:
+      model: gemini/gemini-3.5-flash
+      api_key: os.environ/GEMINI_API_KEY
+  - model_name: gemini-3.1-pro
+    litellm_params:
+      model: gemini/gemini-3.1-pro-preview
+      api_key: os.environ/GEMINI_API_KEY
+
+  # ---------------- 圖片（Open WebUI 輸入框「＋」→ 生成圖片） ----------------
+  # 這兩個也會出現在 Open WebUI 的聊天模型清單，請在管理者面板 → 模型 把它們隱藏。
+  - model_name: gpt-image
+    litellm_params:
+      model: openai/gpt-image-2
+      api_key: os.environ/OPENAI_API_KEY
+    model_info:
+      mode: image_generation
+  - model_name: nano-banana
+    litellm_params:
+      model: gemini/gemini-3.1-flash-image
+      api_key: os.environ/GEMINI_API_KEY
+    model_info:
+      mode: image_generation
+
+  # ---------------- 影片（選配，預設關閉） ----------------
+  # 要開放 Veo 時，把下面幾行前面的「# 」拿掉，重啟 litellm，
+  # 再到 Open WebUI 管理者面板設定影片生成。
+  # - model_name: veo
+  #   litellm_params:
+  #     model: gemini/veo-3.1-fast-generate-001
+  #     api_key: os.environ/GEMINI_API_KEY
+  #   model_info:
+  #     mode: video_generation
+
+litellm_settings:
+  # 不同供應商不支援的參數直接忽略，避免切換模型時報錯
+  drop_params: true
+  # 花費紀錄的標籤只放我們自己的「project:專案名」與對話編號，不放瀏覽器資訊
+  disable_add_user_agent_to_request_tags: true
+  # 把 Open WebUI 送來的對話編號也記成標籤：
+  # 自動產生標題等背景請求沒有專案標籤，儀表板靠同一個對話編號把它們歸回正確專案
+  extra_spend_tag_headers:
+    - x-openwebui-chat-id
+
+  # ---- 階段 3：每人每月預算（由 scripts/set-budgets.ps1 開啟，不要手動改這一行）----
+  # max_end_user_budget_id: ai-hub-default-person
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL
+  # 「人」= Open WebUI 後端自動帶上的登入者 email（同仁無法自行修改）
+  user_header_mappings:
+    - header_name: x-openwebui-user-email
+      litellm_user_role: customer
+  # 舊版設定名稱，作為備援（新版會優先用上面那一個）
+  user_header_name: x-openwebui-user-email

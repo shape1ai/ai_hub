@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}AI Hub 花費儀表板{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">AI Hub 花費儀表板</a>
+    {% if user %}
+    <nav>
+      <a href="/">總覽</a>
+      {% if user.role == 'admin' %}<a href="/settings">設定</a>{% endif %}
+      <a href="/account">我的帳號</a>
+      <form method="post" action="/logout" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button type="submit" class="link">登出（{{ user.username }}）</button>
+      </form>
+    </nav>
+    {% endif %}
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+  <footer>
+    數字是 LiteLLM 依官方價目表算出的估算值（美元），實際金額以 OpenAI、Google 後台帳單為準。
+  </footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

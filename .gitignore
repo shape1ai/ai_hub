@@ -1,0 +1,19 @@
+# 真正的金鑰與內部密碼：絕對不能進 git
+.env
+.env.*
+!.env.example
+
+# 備份與執行期資料
+backups/
+*.dump
+*.tgz
+*.sqlite
+*.db
+
+# 編輯器與系統檔
+.vscode/
+.idea/
+__pycache__/
+*.pyc
+Thumbs.db
+desktop.ini

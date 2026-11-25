@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}我的帳號｜AI Hub 花費儀表板{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>我的帳號</h1>
+  <p>帳號：<strong>{{ user.username }}</strong>（{{ roles[user.role] }}）</p>
+  {% if message %}<p class="ok">{{ message }}</p>{% endif %}
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <h2>更改密碼</h2>
+  <form method="post" action="/account/password" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>目前密碼<input name="current" type="password" autocomplete="current-password" required></label>
+    <label>新密碼<input name="new" type="password" autocomplete="new-password" required></label>
+    <label>再輸入一次新密碼<input name="confirm" type="password" autocomplete="new-password" required></label>
+    <p class="hint">至少 8 碼，且包含 1 個數字與 1 個小寫英文字母。</p>
+    <button type="submit">更改密碼</button>
+  </form>
+</section>
+{% endblock %}
