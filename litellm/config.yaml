@@ -117,8 +117,8 @@ litellm_settings:
   extra_spend_tag_headers:
     - x-openwebui-chat-id
 
-  # ---- 階段 3：每人每月預算（由 scripts/set-budgets.ps1 開啟，不要手動改這一行）----
-  max_end_user_budget_id: ai-hub-default-person
+  # 預算政策（2026-11-25 管理者決定）：LiteLLM 不擋任何人或專案。
+  # 全公司上限設在 OpenAI 後台；每人、每專案只在儀表板標紅提醒（金額在儀表板 → 設定）。
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY

@@ -1,4 +1,4 @@
-"""儀表板自己的小資料庫（SQLite）：登入帳號、公司預算、專案標紅金額。
+"""儀表板自己的小資料庫（SQLite）：登入帳號、公司預算、每人與專案的提醒金額（只標紅，不擋）。
 
 花費資料不存在這裡，一律即時從 LiteLLM 的資料庫唯讀讀取。
 """
@@ -151,12 +151,21 @@ def set_setting(key: str, value: str) -> None:
         )
 
 
-def get_company_budget() -> float | None:
-    raw = get_setting("company_monthly_budget")
+def _get_amount(key: str) -> float | None:
+    raw = get_setting(key)
     try:
         return float(raw) if raw not in (None, "") else None
     except ValueError:
         return None
+
+
+def get_company_budget() -> float | None:
+    return _get_amount("company_monthly_budget")
+
+
+def get_person_alert() -> float | None:
+    """每人每月提醒金額：本月至今花費超過就標紅（不擋）。"""
+    return _get_amount("person_monthly_alert")
 
 
 def get_project_alerts() -> dict[str, float]:

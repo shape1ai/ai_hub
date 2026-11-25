@@ -6,23 +6,25 @@
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 
 <section class="card">
-  <h2>公司每月預算</h2>
-  <p class="hint">只用來在總覽顯示「佔預算幾成」。真正會擋下的上限請設在 OpenAI 與 Google 後台；每人預算由 LiteLLM 控制（見維運手冊）。</p>
-  <form method="post" action="/settings/budget" class="row">
+  <h2>公司與每人提醒金額</h2>
+  <p class="hint">這裡的金額都只用來標紅提醒，<strong>不會擋任何人</strong>。唯一會擋下的上限是 OpenAI（之後的 Google）後台的每月花費上限。</p>
+  <form method="post" action="/settings/budget" class="row wrap">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <label>美元 <input name="company_budget" inputmode="decimal" value="{{ company_budget if company_budget is not none else '' }}" placeholder="例如 200"></label>
+    <label>公司每月預算（美元） <input name="company_budget" inputmode="decimal" value="{{ company_budget if company_budget is not none else '' }}" placeholder="例如 100"></label>
+    <label>每人每月提醒（美元） <input name="person_alert" inputmode="decimal" value="{{ person_alert if person_alert is not none else '' }}" placeholder="例如 10"></label>
     <button type="submit">儲存</button>
   </form>
+  <p class="hint">公司每月預算：總覽顯示「本月佔預算幾成」。每人每月提醒：同仁本月至今花費超過就在「依人」標紅。</p>
 </section>
 
 <section class="card">
-  <h2>專案標紅金額</h2>
-  <p class="hint">所選期間花費超過這個金額，總覽會把該專案標紅（只提醒，不會擋）。留空＝不標紅。專案清單來自 Open WebUI 的群組。</p>
+  <h2>專案提醒金額（累計）</h2>
+  <p class="hint">專案從開始到現在的累計花費（所有同仁合計）超過這個金額，總覽會把該專案標紅（只提醒，不會擋）。留空＝不標紅。專案清單來自 Open WebUI 的群組。</p>
   {% if group_error %}<p class="notice">{{ group_error }}</p>{% endif %}
   <form method="post" action="/settings/alerts">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <table class="data">
-      <thead><tr><th>專案</th><th>狀態</th><th>標紅金額（美元）</th></tr></thead>
+      <thead><tr><th>專案</th><th>狀態</th><th>累計提醒金額（美元）</th></tr></thead>
       <tbody>
       {% for p in projects %}
         <tr>
@@ -38,7 +40,7 @@
         </tr>
       </tbody>
     </table>
-    <button type="submit">儲存標紅金額</button>
+    <button type="submit">儲存專案提醒金額</button>
   </form>
 </section>
 

@@ -27,7 +27,7 @@
   - Open WebUI 0.13 的 Groups API 是 async，下拉選單選項函式必須同步，所以群組查詢用 `open_webui.internal.db.SessionLocal` 直接查 `"group"` + `group_member`。升級 Open WebUI 後先確認這兩個表與 `Folders`/`Chats.get_chat_folder_id` 還在。
   - 外掛的安裝版本在 Open WebUI 資料庫裡；改了 repo 的檔案要再貼到管理者面板 → 函式（ID `project_selector`）。
 - **背景請求**（自動標題等）沒有專案標籤：LiteLLM 用 `extra_spend_tag_headers: [x-openwebui-chat-id]` 記下對話編號，儀表板用同一對話的專案補上。
-- **每人預算**：LiteLLM `max_end_user_budget_id: ai-hub-default-person`（由 `scripts/set-budgets.ps1` 開啟）。專案預算不會擋（LiteLLM 的 tag 預算封鎖屬企業版），只在儀表板標紅。
+- **預算政策（管理者 2026-11-25 決定）**：LiteLLM 不設任何預算、不擋人也不擋專案。唯一的硬上限是 OpenAI 後台的全公司每月上限。每人（本月至今）與每專案（累計）只在儀表板標紅，提醒金額存在儀表板的 SQLite 設定（`person_monthly_alert`、`project_alerts`）。不要重新加回 LiteLLM 的 `max_end_user_budget_id`，除非管理者要求。
 
 ## 常用指令（在專案資料夾的 PowerShell）
 
@@ -48,7 +48,7 @@ docker compose restart litellm         # 改完 litellm/config.yaml 後
 - **不要**更換 `LITELLM_SALT_KEY`、`WEBUI_SECRET_KEY`（舊資料會讀不出來）。
 - **不要**使用 `latest`、`main-stable` 等浮動映像標籤；一律「版本號 + digest」。LiteLLM 在 2026-10 發生過 `latest`／`main-stable`／`v1.107.0` 遭植入惡意程式事件。
 - **不要**設定 Windows 自動登入；改電源、網路、防火牆、路由器前先問管理者。
-- **不要**讓儀表板帳號讀對話：`dashboard_ro` 只授權 `LiteLLM_SpendLogs`、`LiteLLM_EndUserTable`、`LiteLLM_BudgetTable` 與 Open WebUI 的 `"group"`。
+- **不要**讓儀表板帳號讀對話：`dashboard_ro` 只授權 `LiteLLM_SpendLogs` 的統計欄位（不含 messages / response / proxy_server_request）與 Open WebUI `"group"` 的 `name` 欄位（見 `scripts/grant-dashboard-readonly.ps1`）。
 - 會產生 API 費用的測試，先告知管理者；只用虛構資料。
 
 ## 升級

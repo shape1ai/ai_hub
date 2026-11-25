@@ -194,7 +194,7 @@ def index(request: Request, start: str | None = None, end: str | None = None):
     error, summary, overview = None, None, None
     try:
         overview = data.month_overview(store.get_company_budget())
-        summary = data.summarize(s, e, store.get_project_alerts())
+        summary = data.summarize(s, e, store.get_project_alerts(), store.get_person_alert())
     except data.DataError as exc:
         error = str(exc)
     except Exception:  # noqa: BLE001
@@ -288,6 +288,7 @@ def _settings_context(request: Request, user: dict, message=None, error=None) ->
     return {
         "user": user,
         "company_budget": store.get_company_budget(),
+        "person_alert": store.get_person_alert(),
         "projects": [{"name": p, "alert": alerts.get(p),
                       "status": data.project_status(p, active, closed)} for p in projects],
         "users": store.list_users(),
@@ -325,18 +326,25 @@ def _parse_amount(raw: str) -> float | None:
 
 
 @app.post("/settings/budget", response_class=HTMLResponse)
-def save_budget(request: Request, company_budget: str = Form(""), csrf: str = Form("")):
+def save_budget(
+    request: Request,
+    company_budget: str = Form(""),
+    person_alert: str = Form(""),
+    csrf: str = Form(""),
+):
     user, redirect = _require_admin(request)
     if redirect:
         return redirect
     if not csrf_ok(request, csrf):
         return render(request, "settings.html", **_settings_context(request, user, error="頁面已過期，請重新整理後再試。"))
     try:
-        amount = _parse_amount(company_budget)
+        company = _parse_amount(company_budget)
+        person = _parse_amount(person_alert)
     except ValueError:
         return render(request, "settings.html", **_settings_context(request, user, error="金額格式不正確。"))
-    store.set_setting("company_monthly_budget", "" if amount is None else str(amount))
-    return render(request, "settings.html", **_settings_context(request, user, message="公司每月預算已儲存。"))
+    store.set_setting("company_monthly_budget", "" if company is None else str(company))
+    store.set_setting("person_monthly_alert", "" if person is None else str(person))
+    return render(request, "settings.html", **_settings_context(request, user, message="金額已儲存。"))
 
 
 @app.post("/settings/alerts", response_class=HTMLResponse)
@@ -362,7 +370,7 @@ def save_alerts(
     except ValueError:
         return render(request, "settings.html", **_settings_context(request, user, error="金額格式不正確。"))
     store.save_project_alerts(updates)
-    return render(request, "settings.html", **_settings_context(request, user, message="專案標紅金額已儲存。"))
+    return render(request, "settings.html", **_settings_context(request, user, message="專案提醒金額已儲存。"))
 
 
 @app.post("/settings/users", response_class=HTMLResponse)

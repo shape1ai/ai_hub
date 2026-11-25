@@ -63,9 +63,9 @@
 
 <section class="card">
   <h2>依專案</h2>
-  <p class="hint">點專案名稱可展開：誰用了、用哪個模型。紅色＝超過管理者設定的標紅金額（只提醒，不會擋）。</p>
+  <p class="hint">點專案名稱可展開：誰用了、用哪個模型。「累計」＝專案開始至今所有同仁合計；紅色＝累計超過管理者設定的提醒金額（只提醒，不會擋）。</p>
   <table class="data">
-    <thead><tr><th>專案</th><th>狀態</th><th class="num">次數</th><th class="num">花費</th><th class="num">標紅金額</th></tr></thead>
+    <thead><tr><th>專案</th><th>狀態</th><th class="num">次數</th><th class="num">所選期間花費</th><th class="num">累計花費</th><th class="num">提醒金額</th></tr></thead>
     <tbody>
     {% for p in summary.projects %}
       <tr class="{{ 'over-row' if p.over else '' }}">
@@ -87,10 +87,11 @@
         <td><span class="status s-{{ p.status }}">{{ p.status }}</span></td>
         <td class="num">{{ p.count }}</td>
         <td class="num">{{ p.spend | usd }}</td>
+        <td class="num">{{ p.total | usd }}</td>
         <td class="num">{{ p.alert | usd if p.alert is not none else '—' }}</td>
       </tr>
     {% else %}
-      <tr><td colspan="5" class="muted">這段期間沒有花費紀錄。</td></tr>
+      <tr><td colspan="6" class="muted">這段期間沒有花費紀錄。</td></tr>
     {% endfor %}
     </tbody>
   </table>
@@ -99,20 +100,20 @@
 <section class="grid2">
   <div class="card">
     <h2>依人</h2>
-    <p class="hint">個人預算使用率 ＝ 本月至今花費 ÷ 個人每月預算。</p>
+    <p class="hint">本月 ＝ 本月至今花費 ÷ 每人每月提醒金額。紅色＝本月已超過（只提醒，不會擋）。</p>
     <table class="data">
-      <thead><tr><th>同仁</th><th class="num">次數</th><th class="num">所選期間花費</th><th>本月預算使用率</th></tr></thead>
+      <thead><tr><th>同仁</th><th class="num">次數</th><th class="num">所選期間花費</th><th>本月 / 提醒金額</th></tr></thead>
       <tbody>
       {% for p in summary.people %}
-        <tr>
+        <tr class="{{ 'over-row' if p.over else '' }}">
           <td>{{ p.person }}</td>
           <td class="num">{{ p.count }}</td>
           <td class="num">{{ p.spend | usd }}</td>
           <td>
             {% if p.pct is not none %}
               <div class="bar small {{ 'over' if p.pct >= 100 else ('warn' if p.pct >= 80 else '') }}"><span style="width: {{ [p.pct, 100] | min }}%"></span></div>
-              {{ p.pct | pct }}（{{ p.month_spend | usd }} / {{ p.budget | usd }}）
-            {% else %}<span class="muted">未設預算</span>{% endif %}
+              {{ p.month_spend | usd }} / {{ p.alert | usd }}（{{ p.pct | pct }}）
+            {% else %}{{ p.month_spend | usd }} <span class="muted">（未設提醒金額）</span>{% endif %}
           </td>
         </tr>
       {% else %}

@@ -2,8 +2,8 @@
 
 資料來源：
   * LiteLLM_SpendLogs：每一筆請求的花費、模型、end_user（= 同仁 email）、request_tags
-  * LiteLLM_EndUserTable / LiteLLM_BudgetTable：每人預算
   * Open WebUI 的 "group" 表：專案清單（群組名稱 = 專案名稱）
+  * 提醒金額（每人每月、各專案累計）存在儀表板自己的設定（store.py），只標紅、不擋。
 
 專案規則與 openwebui/functions/project_selector.py 相同，改規則要兩邊一起改。
 """
@@ -25,8 +25,8 @@ UNCLASSIFIED = "內部／未分類"
 TAG_PREFIX = "project:"
 CLOSED_PREFIX = "[結案]"
 NON_PROJECT_PREFIX = "[非專案]"
-DEFAULT_PERSON_BUDGET_ID = "ai-hub-default-person"
 UNKNOWN_PERSON = "（未知）"
+HISTORY_START = date(2026, 1, 1)  # 平台啟用前沒有資料；專案累計從這天算起
 
 CATEGORIES = ("文字", "圖片", "影片")
 STATUS_ACTIVE, STATUS_CLOSED, STATUS_DELETED, STATUS_NONE = "進行中", "結案", "已刪除", "—"
@@ -197,34 +197,6 @@ def fetch_groups() -> tuple[set[str], set[str], str | None]:
     return active, closed, None
 
 
-def fetch_person_budgets() -> tuple[dict[str, float], float | None]:
-    """回傳 (個別設定的每人預算, 預設每人預算)。讀不到就回傳空值。"""
-    personal: dict[str, float] = {}
-    default = None
-    try:
-        with _connect(LITELLM_DB_URL) as conn, conn.cursor() as cur:
-            cur.execute(
-                'SELECT max_budget FROM "LiteLLM_BudgetTable" WHERE budget_id = %s',
-                (DEFAULT_PERSON_BUDGET_ID,),
-            )
-            row = cur.fetchone()
-            if row and row[0] is not None:
-                default = float(row[0])
-            cur.execute(
-                """
-                SELECT e.user_id, b.max_budget
-                FROM "LiteLLM_EndUserTable" e
-                JOIN "LiteLLM_BudgetTable" b ON b.budget_id = e.budget_id
-                WHERE b.max_budget IS NOT NULL
-                """
-            )
-            for user_id, max_budget in cur.fetchall():
-                personal[str(user_id)] = float(max_budget)
-    except Exception:  # noqa: BLE001 - 預算只是輔助資訊
-        pass
-    return personal, default
-
-
 # ---------------------------------------------------------------- 統計
 @dataclass
 class Summary:
@@ -252,10 +224,17 @@ def project_status(name: str, active: set[str], closed: set[str]) -> str:
     return STATUS_DELETED
 
 
-def summarize(start: date, end: date, alerts: dict[str, float]) -> Summary:
-    rows = fetch_rows(start, end)
+def summarize(
+    start: date, end: date, alerts: dict[str, float], person_alert: float | None
+) -> Summary:
+    """alerts：各專案的「累計」提醒金額；person_alert：每人「每月」提醒金額。只標紅，不擋。"""
+    today = today_local()
+    month_start = today.replace(day=1)
+    # 一次讀進全部紀錄：專案提醒看「專案開始至今的累計」，每人提醒看「本月至今」，
+    # 其他圖表只用所選期間。（同一對話的背景請求也因此能跨期間歸回專案。）
+    all_rows = fetch_rows(HISTORY_START, max(end, today))
+    rows = [r for r in all_rows if start <= r.when.date() <= end]
     active, closed, group_error = fetch_groups()
-    personal_budgets, default_budget = fetch_person_budgets()
 
     s = Summary(start=start, end=end)
     if group_error:
@@ -282,18 +261,23 @@ def summarize(start: date, end: date, alerts: dict[str, float]) -> Summary:
         cell = proj_detail[r.project][(r.person, r.model)]
         cell[0] += r.spend
         cell[1] += 1
+    proj_total: dict[str, float] = defaultdict(float)
+    for r in all_rows:
+        proj_total[r.project] += r.spend
     for name in active:
         proj_spend.setdefault(name, 0.0)
     for name, spend in sorted(proj_spend.items(), key=lambda kv: (-kv[1], kv[0])):
         alert = alerts.get(name)
+        total = proj_total.get(name, 0.0)
         s.projects.append(
             {
                 "name": name,
                 "status": project_status(name, active, closed),
                 "spend": spend,
+                "total": total,
                 "count": proj_count.get(name, 0),
                 "alert": alert,
-                "over": alert is not None and spend > alert,
+                "over": alert is not None and name != UNCLASSIFIED and total > alert,
                 "detail": [
                     {"person": p, "model": m, "spend": v[0], "count": v[1]}
                     for (p, m), v in sorted(
@@ -303,32 +287,27 @@ def summarize(start: date, end: date, alerts: dict[str, float]) -> Summary:
             }
         )
 
-    # 依人（個人預算使用率 = 本月至今花費 ÷ 個人每月預算）
-    today = today_local()
-    month_start = today.replace(day=1)
+    # 依人（本月至今花費 ÷ 每人每月提醒金額；超過只標紅，不擋）
     person_spend: dict[str, float] = defaultdict(float)
     person_count: dict[str, int] = defaultdict(int)
     person_month: dict[str, float] = defaultdict(float)
     for r in rows:
         person_spend[r.person] += r.spend
         person_count[r.person] += 1
-    if start <= month_start and end >= today:
-        month_rows = [r for r in rows if r.when.date() >= month_start]
-    else:
-        month_rows = fetch_rows(month_start, today)
-    for r in month_rows:
-        person_month[r.person] += r.spend
+    for r in all_rows:
+        if month_start <= r.when.date() <= today:
+            person_month[r.person] += r.spend
     for person, spend in sorted(person_spend.items(), key=lambda kv: (-kv[1], kv[0])):
-        budget = personal_budgets.get(person, default_budget)
         mtd = person_month.get(person, 0.0)
         s.people.append(
             {
                 "person": person,
                 "spend": spend,
                 "count": person_count[person],
-                "budget": budget,
+                "alert": person_alert,
                 "month_spend": mtd,
-                "pct": (mtd / budget * 100) if budget else None,
+                "pct": (mtd / person_alert * 100) if person_alert else None,
+                "over": bool(person_alert) and mtd > person_alert,
             }
         )
 
