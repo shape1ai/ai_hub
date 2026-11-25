@@ -69,7 +69,8 @@ GRANT CONNECT ON DATABASE $db TO dashboard_ro;
     Write-Step '還原 Open WebUI 檔案'
     $mount = "${BackupDir}:/restore:ro"
     Invoke-Native '解壓 Open WebUI 檔案' {
-        docker compose run --rm --no-deps -v $mount --entrypoint sh open-webui -c 'find /app/backend/data -mindepth 1 -delete && tar xzf /restore/openwebui-data.tgz -C /app/backend/data'
+        # 保留 cache/（可重新下載的模型，備份裡沒有），其他全部換成備份的內容
+        docker compose run --rm --no-deps -v $mount --entrypoint sh open-webui -c 'find /app/backend/data -mindepth 1 -maxdepth 1 ! -name cache -exec rm -rf {} + && tar xzf /restore/openwebui-data.tgz -C /app/backend/data'
     }
     Write-Ok 'Open WebUI 檔案已還原'
 

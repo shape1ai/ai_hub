@@ -39,7 +39,8 @@ try {
         Write-Log "資料庫 $db 完成"
     }
 
-    Invoke-Native '打包 Open WebUI 檔案' { docker compose exec -T open-webui tar czf /tmp/openwebui-data.tgz -C /app/backend/data . }
+    # 不備份 cache/（內建的文件搜尋與語音模型約 1 GB，會自動重新下載）
+    Invoke-Native '打包 Open WebUI 檔案' { docker compose exec -T open-webui tar czf /tmp/openwebui-data.tgz -C /app/backend/data --exclude=./cache . }
     Invoke-Native '複製 Open WebUI 檔案' { docker compose cp 'open-webui:/tmp/openwebui-data.tgz' (Join-Path $dest 'openwebui-data.tgz') }
     Invoke-Native '清除暫存' { docker compose exec -T open-webui rm -f /tmp/openwebui-data.tgz }
     Write-Log 'Open WebUI 檔案完成'
