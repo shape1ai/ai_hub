@@ -1,40 +1,54 @@
 """
 title: 專案選單（AI Hub 記帳）
 author: ai-hub
-version: 1.1.1
-description: 同仁在輸入框旁「控制選項」→ 設定項目 → 函式 → 專案選單，選「目前專案」；每筆請求自動貼上專案標籤（project:專案名），LiteLLM 依此記帳。專案 = Open WebUI 群組。
+version: 2.0.0
+description: 自動判斷每筆請求屬於哪個專案（對話所在的專案資料夾 → 手動選擇 → 唯一參與的專案 → 內部／未分類），貼上專案標籤給 LiteLLM 記帳，並在回覆上方顯示「記帳專案」。專案 = Open WebUI 群組。
 """
 
 # =====================================================================
 # 安裝方式（管理者）：
-#   管理者面板 → 函式（Functions）→ ＋ → 貼上本檔全部內容 → 儲存
-#   → 打開「啟用」→ 在「⋯」選單打開「全域（Global）」，讓所有模型都套用。
-#   （函式 ID 請用 project_selector）
+#   管理者面板 → 函式（Functions）→ ＋ → 函式 ID 填 project_selector → 貼上本檔全部內容
+#   → 儲存 → 打開「啟用」→ 在「⋯」選單打開「全域（Global）」，讓所有模型都套用。
 #
 # 專案規則（與儀表板共用，改規則要兩邊一起改）：
 #   * 每個 Open WebUI「群組」就是一個專案，群組名稱 = 專案名稱。
-#   * 群組名稱以「[結案]」開頭 → 已結案，不出現在選單、不能再選。
-#   * 群組名稱以「[非專案]」開頭 → 一般權限用群組，不出現在選單。
-#   * 同仁只看得到、也只能選自己所屬群組的專案；送出時會再檢查一次。
-#   * 沒選專案 → 記在「內部／未分類」。
+#   * 群組名稱以「[結案]」開頭 → 已結案；以「[非專案]」開頭 → 不是專案。
+#   * 同仁只能記到自己所屬群組的專案。
+#
+# 每筆請求記到哪個專案（依序，第一個成立的就用）：
+#   1. 對話放在「專案資料夾」裡（資料夾或它的上層資料夾名稱 = 同仁所屬的專案）→ 該專案
+#   2. 同仁在「控制選項 → 設定項目 → 函式 → 專案選單」手動選了某個專案 → 該專案
+#      （選了自己不屬於的專案 → 拒絕送出）
+#   3. 同仁只屬於一個專案 → 該專案
+#   4. 其他 → 內部／未分類
+#
+# 專案資料夾會自動建立：每位同仁被加進專案群組後，最晚在任何人下次發訊息後約 1 分鐘內，
+# 他的側邊欄就會出現同名資料夾（重新整理頁面即可看到）。同仁只要在那個資料夾裡開新對話。
 #
 # 人的身分不靠這個外掛：Open WebUI 後端會自動把登入者 email 放在
-# X-OpenWebUI-User-Email 標頭送給 LiteLLM。所以就算這個外掛故障或被停用，
+# X-OpenWebUI-User-Email 標頭送給 LiteLLM。就算這個外掛故障或被停用，
 # 花費仍然會記到人，只是專案會變成未分類。
 # =====================================================================
 
 import asyncio
 import logging
+import time
 from typing import Optional
 
 from pydantic import BaseModel, Field
 
 log = logging.getLogger(__name__)
 
+AUTO = "自動（依專案資料夾）"
 UNCLASSIFIED = "內部／未分類"
 TAG_PREFIX = "project:"
 CLOSED_PREFIX = "[結案]"
 NON_PROJECT_PREFIX = "[非專案]"
+FOLDER_SYNC_SECONDS = 60
+MAX_FOLDER_DEPTH = 10
+
+_last_folder_sync = 0.0
+_background_tasks: set = set()
 
 
 def _is_project_group(name: str) -> bool:
@@ -44,37 +58,101 @@ def _is_project_group(name: str) -> bool:
     )
 
 
-def _member_group_names(user_id: str) -> list:
-    """直接查資料庫：使用者「直接」所屬的群組名稱（唯讀）。
+def _query(sql: str, params: dict) -> list:
+    """用 Open WebUI 內建的同步資料庫連線做唯讀查詢。
 
-    Open WebUI 0.13 起群組相關函式都改成 async，但下拉選單的選項函式必須是同步的，
-    所以這裡用 Open WebUI 內建的同步資料庫連線，兩個地方共用同一個查法。
-    資料表：group（群組）、group_member（成員）。升級 Open WebUI 後若選單變空，先檢查這兩個表。
+    Open WebUI 0.13 起群組函式都是 async，但下拉選單的選項函式必須是同步的，
+    所以群組查詢統一用這裡。資料表：group（群組）、group_member（成員）。
+    升級 Open WebUI 後若選單變空，先檢查這兩個表是否改名。
     """
     from sqlalchemy import text  # Open WebUI 內建
     from open_webui.internal.db import SessionLocal  # 只在 Open WebUI 裡面才有
 
     session = SessionLocal()
     try:
-        rows = session.execute(
-            text(
-                'SELECT g.name FROM "group" g '
-                "JOIN group_member m ON m.group_id = g.id "
-                "WHERE m.user_id = :uid"
-            ),
-            {"uid": user_id},
-        )
-        return [str(r[0] or "") for r in rows]
+        return list(session.execute(text(sql), params))
     finally:
         session.close()
 
 
 def project_names_for_user(user_id: Optional[str]) -> list:
-    """回傳這位使用者可以選的專案名稱（已排序）。"""
+    """這位使用者所屬的進行中專案（已排序）。"""
     if not user_id:
         return []
-    names = {n.strip() for n in _member_group_names(user_id)}
+    rows = _query(
+        'SELECT g.name FROM "group" g JOIN group_member m ON m.group_id = g.id '
+        "WHERE m.user_id = :uid",
+        {"uid": user_id},
+    )
+    names = {str(r[0] or "").strip() for r in rows}
     return sorted(n for n in names if _is_project_group(n))
+
+
+def all_project_memberships() -> dict:
+    """{使用者 id: {專案名稱, ...}}，只含進行中專案。"""
+    rows = _query(
+        'SELECT m.user_id, g.name FROM "group" g JOIN group_member m ON m.group_id = g.id',
+        {},
+    )
+    result: dict = {}
+    for user_id, name in rows:
+        name = str(name or "").strip()
+        if _is_project_group(name):
+            result.setdefault(str(user_id), set()).add(name)
+    return result
+
+
+async def sync_project_folders() -> None:
+    """替每位專案成員建立同名的「專案資料夾」（只新增、不刪除、不改名）。"""
+    from open_webui.models.folders import FolderForm, Folders
+
+    memberships = await asyncio.to_thread(all_project_memberships)
+    for user_id, projects in memberships.items():
+        try:
+            existing = await Folders.get_folders_by_user_id(user_id)
+            root_names = {
+                (f.name or "").strip() for f in existing if not getattr(f, "parent_id", None)
+            }
+            for project in sorted(projects - root_names):
+                await Folders.insert_new_folder(user_id, FolderForm(name=project))
+                log.info("[專案選單] 已替使用者 %s 建立專案資料夾「%s」", user_id, project)
+        except Exception:
+            log.exception("[專案選單] 建立 %s 的專案資料夾失敗", user_id)
+
+
+async def _sync_folders_in_background() -> None:
+    global _last_folder_sync
+    now = time.monotonic()
+    if now - _last_folder_sync < FOLDER_SYNC_SECONDS:
+        return
+    _last_folder_sync = now
+    try:
+        await sync_project_folders()
+    except Exception:
+        log.exception("[專案選單] 同步專案資料夾失敗")
+
+
+async def folder_project(metadata: dict, user_id: str, allowed: list) -> Optional[str]:
+    """對話所在資料夾（含上層資料夾）若是同仁所屬專案，回傳專案名稱。"""
+    from open_webui.models.chats import Chats
+    from open_webui.models.folders import Folders
+
+    folder_id = metadata.get("folder_id")
+    chat_id = metadata.get("chat_id")
+    if not folder_id and chat_id and not str(chat_id).startswith("local:"):
+        folder_id = await Chats.get_chat_folder_id(chat_id, user_id)
+
+    depth = 0
+    while folder_id and depth < MAX_FOLDER_DEPTH:
+        folder = await Folders.get_folder_by_id(folder_id)
+        if not folder or folder.user_id != user_id:
+            return None
+        name = (folder.name or "").strip()
+        if name in allowed:
+            return name
+        folder_id = folder.parent_id
+        depth += 1
+    return None
 
 
 class Filter:
@@ -85,9 +163,10 @@ class Filter:
 
     class UserValves(BaseModel):
         current_project: str = Field(
-            default=UNCLASSIFIED,
+            default=AUTO,
             title="目前專案",
-            description="之後送出的每一筆都記在這個專案，直到你改選其他專案",
+            description="一般不用改：放在專案資料夾裡的對話會自動記到該專案。"
+            "只有不在專案資料夾時，才會用這裡選的專案。",
             json_schema_extra={
                 "input": {"type": "select", "options": "get_project_options"}
             },
@@ -95,10 +174,9 @@ class Filter:
 
         @classmethod
         def get_project_options(cls, __user__=None) -> list:
-            options = [UNCLASSIFIED]
+            options = [AUTO, UNCLASSIFIED]
             try:
-                user_id = (__user__ or {}).get("id")
-                options += project_names_for_user(user_id)
+                options += project_names_for_user((__user__ or {}).get("id"))
             except Exception:
                 log.exception("[專案選單] 讀取群組失敗")
             return options
@@ -106,28 +184,63 @@ class Filter:
     def __init__(self):
         self.valves = self.Valves()
 
-    async def inlet(self, body: dict, __user__: Optional[dict] = None) -> dict:
+    async def inlet(
+        self,
+        body: dict,
+        __user__: Optional[dict] = None,
+        __metadata__: Optional[dict] = None,
+        __event_emitter__=None,
+    ) -> dict:
         user = __user__ or {}
-        user_valves = user.get("valves")
-        selected = getattr(user_valves, "current_project", None) or UNCLASSIFIED
-        selected = str(selected).strip() or UNCLASSIFIED
+        user_id = user.get("id")
+        metadata = __metadata__ or {}
+        selected = str(getattr(user.get("valves"), "current_project", None) or AUTO).strip()
 
-        if selected != UNCLASSIFIED:
+        # 順便替專案成員補建資料夾（背景執行、每分鐘最多一次，不影響這筆請求）
+        task = asyncio.create_task(_sync_folders_in_background())
+        _background_tasks.add(task)
+        task.add_done_callback(_background_tasks.discard)
+
+        try:
+            allowed = await asyncio.to_thread(project_names_for_user, user_id)
+        except Exception:
+            log.exception("[專案選單] 讀取專案失敗，本筆記為未分類")
+            allowed = None
+
+        project, reason = UNCLASSIFIED, "未指定專案"
+        if allowed is None:
+            reason = "系統暫時讀不到專案"
+        else:
+            in_folder = None
             try:
-                # 同步的資料庫查詢放到背景執行緒，避免卡住 Open WebUI
-                allowed = await asyncio.to_thread(project_names_for_user, user.get("id"))
+                in_folder = await folder_project(metadata, user_id, allowed)
             except Exception:
-                # 查不到群組時不擋同仁工作，但記為未分類並留下紀錄
-                log.exception("[專案選單] 檢查專案權限失敗，本筆記為未分類")
-                allowed = None
-                selected = UNCLASSIFIED
+                log.exception("[專案選單] 讀取對話資料夾失敗")
 
-            if allowed is not None and selected not in allowed:
-                raise Exception(
-                    f"你不在專案「{selected}」，或這個專案已結案。"
-                    "請到輸入框旁「控制選項」→ 設定項目 → 函式 →「專案選單」重新選擇目前專案。"
-                )
+            if in_folder:
+                project, reason = in_folder, "依專案資料夾"
+            elif selected not in (AUTO, UNCLASSIFIED):
+                if selected not in allowed:
+                    raise Exception(
+                        f"你不在專案「{selected}」，或這個專案已結案。"
+                        "請把對話放到側邊欄的專案資料夾，或到「控制選項 → 設定項目 → 函式 → "
+                        "專案選單」把「目前專案」改回「自動」。"
+                    )
+                project, reason = selected, "手動選擇"
+            elif selected == AUTO and len(allowed) == 1:
+                project, reason = allowed[0], "你唯一參與的專案"
 
         # 一律覆寫，不接受使用者自己送來的標籤（避免記到別人的專案）
-        body["tags"] = [TAG_PREFIX + selected]
+        body["tags"] = [TAG_PREFIX + project]
+
+        if __event_emitter__:
+            try:
+                await __event_emitter__(
+                    {
+                        "type": "status",
+                        "data": {"description": f"記帳專案：{project}（{reason}）", "done": True},
+                    }
+                )
+            except Exception:
+                log.exception("[專案選單] 顯示記帳專案失敗")
         return body
