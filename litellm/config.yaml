@@ -66,6 +66,9 @@ model_list:
   #     output_cost_per_token_above_272k_tokens: 0.00006
   #     supports_vision: true
 
+
+  # [add-model.ps1] 用 scripts\add-model.ps1 新增的模型會自動加在這一行上面。請勿刪除或修改這一行。
+
   # ---------------- Google Gemini：文字 ----------------
   - model_name: gemini-3.5-flash
     litellm_params:

@@ -38,7 +38,11 @@ docker compose up -d                   # 啟動／套用設定變更
 docker compose restart litellm         # 改完 litellm/config.yaml 後
 .\scripts\setup.ps1                    # 第一次架設（可重複執行）
 .\scripts\backup.ps1                   # 手動備份
+.\scripts\add-model.ps1 -Name <代號> -InputPrice <$/1M> -OutputPrice <$/1M> [-CachedPrice] [-Description]
+.\scripts\add-model.ps1 -Name <代號> -Remove
 ```
+
+新增／移除聊天模型一律用 `add-model.ps1`（管理者也是用它）：它把區塊插在 `litellm/config.yaml` 的 `# [add-model.ps1]` 標記行上方（不要刪那一行）、重啟並在失敗時還原、用 `model-test@ai-hub.local` 發測試確認花費非 0，再用 Open WebUI 容器內的 `Models` / `AccessGrants` 把模型設為公開。圖片模型 `gpt-image` / `nano-banana` 不走這個腳本。
 
 ## 不能做的事
 
@@ -69,6 +73,6 @@ litellm/config.yaml              模型清單、記帳設定
 postgres/init/                   第一次建立資料庫與帳號（必須是 LF 換行）
 openwebui/functions/             專案選單外掛（貼到 Open WebUI 管理者面板）
 dashboard/                       中文儀表板（app/data.py 統計邏輯、app/main.py 路由）
-scripts/                         PowerShell：setup、預算、備份、還原、主機檢查
+scripts/                         PowerShell：setup、新增/移除模型、備份、還原、主機檢查
 維運手冊.md / 同仁使用說明.md    給人看的文件
 ```
