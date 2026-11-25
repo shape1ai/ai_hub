@@ -2,173 +2,227 @@
 {% block content %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 
+{# ---------------- 篩選列：一排，放在所有圖表上方 ---------------- #}
+<form method="get" action="/" class="filters" aria-label="期間">
+  {% for r in ranges %}
+    {% set on = (r.start == start and r.end == end) %}
+    <a class="pill {{ 'on' if on else '' }}" href="/?start={{ r.start.isoformat() }}&end={{ r.end.isoformat() }}">{{ r.label }}</a>
+  {% endfor %}
+  <span class="custom-range">
+    自訂
+    <input type="date" name="start" value="{{ start.isoformat() }}" aria-label="開始日期">
+    –
+    <input type="date" name="end" value="{{ end.isoformat() }}" aria-label="結束日期">
+    <button type="submit" class="secondary">查詢</button>
+  </span>
+  <span class="spacer"></span>
+  <a class="button secondary" href="/export.csv?start={{ start.isoformat() }}&end={{ end.isoformat() }}">匯出 Excel（CSV）</a>
+</form>
+
+{# ---------------- 本月總覽：一個頭條數字 + 三張統計卡 ---------------- #}
 {% if overview %}
-<section class="kpis">
-  <div class="kpi">
-    <div class="kpi-label">{{ overview.month_label }}至今花費</div>
-    <div class="kpi-value">{{ overview.mtd | usd }}</div>
-    <div class="kpi-sub">
+<section class="overview">
+  <div class="card hero">
+    <div class="label">{{ overview.month_label }}至今花費</div>
+    <div class="hero-value">{{ overview.mtd | usd }}</div>
+    <div class="delta">
       上月同期 {{ overview.last_same | usd }}
       {% if overview.change_pct is not none %}
-        （<span class="{{ 'up' if overview.change_pct > 0 else 'down' }}">{{ '+' if overview.change_pct > 0 else '' }}{{ overview.change_pct | pct }}</span>）
+        · <span class="arrow">{{ '▲' if overview.change_pct > 0 else ('▼' if overview.change_pct < 0 else '＝') }}</span>
+        {{ (overview.change_pct | abs) | pct }}
       {% endif %}
     </div>
   </div>
-  <div class="kpi">
-    <div class="kpi-label">上月全月</div>
-    <div class="kpi-value">{{ overview.last_full | usd }}</div>
-  </div>
-  <div class="kpi">
-    <div class="kpi-label">佔公司每月預算</div>
+
+  <div class="card">
+    <div class="label">佔公司每月預算</div>
     {% if overview.budget %}
-      <div class="kpi-value {{ 'over' if overview.budget_pct >= 100 else ('warn' if overview.budget_pct >= 80 else '') }}">{{ overview.budget_pct | pct }}</div>
-      <div class="kpi-sub">預算 {{ overview.budget | usd }}</div>
-      <div class="bar"><span style="width: {{ [overview.budget_pct, 100] | min }}%"></span></div>
+      {% set bp = overview.budget_pct %}
+      <div class="stat-value">{{ bp | pct }}</div>
+      <div class="sub">{{ overview.mtd | usd }} / {{ overview.budget | usd }}
+        {% if bp >= 100 %}<span class="flag">已超過</span>{% elif bp >= 80 %}<span class="flag warn">接近上限</span>{% endif %}
+      </div>
+      <div class="meter {{ 'over' if bp >= 100 else ('warn' if bp >= 80 else '') }}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ [bp, 100] | min | round(0) }}" aria-label="佔公司每月預算">
+        <span style="width: {{ [bp, 100] | min }}%"></span>
+      </div>
     {% else %}
-      <div class="kpi-value">—</div>
-      <div class="kpi-sub">{% if user.role == 'admin' %}<a href="/settings">到設定頁填寫公司每月預算</a>{% else %}尚未設定{% endif %}</div>
+      <div class="stat-value">—</div>
+      <div class="sub">{% if user.role == 'admin' %}<a href="/settings">到設定頁填寫</a>{% else %}尚未設定{% endif %}</div>
     {% endif %}
   </div>
-  {% if summary %}
-  <div class="kpi">
-    <div class="kpi-label">「{{ unclassified }}」佔比（文字）</div>
-    <div class="kpi-value {{ 'warn' if summary.unclassified_text_share and summary.unclassified_text_share >= 30 else '' }}">{{ summary.unclassified_text_share | pct }}</div>
-    <div class="kpi-sub">所選期間。太高代表同仁常忘記選專案</div>
+
+  <div class="card">
+    <div class="label">上月全月</div>
+    <div class="stat-value">{{ overview.last_full | usd }}</div>
+    {% if summary %}<div class="sub">所選期間 {{ summary.total | usd }} · {{ summary.count }} 次</div>{% endif %}
   </div>
-  {% endif %}
+
+  <div class="card">
+    <div class="label">「{{ unclassified }}」佔比（文字）</div>
+    {% if summary and summary.unclassified_text_share is not none %}
+      {% set us = summary.unclassified_text_share %}
+      <div class="stat-value">{{ us | pct }}</div>
+      <div class="sub">{% if us >= 30 %}<span class="flag warn">偏高：提醒同仁用專案資料夾</span>{% else %}所選期間，越低越好{% endif %}</div>
+      <div class="meter slim {{ 'warn' if us >= 30 else '' }}"><span style="width: {{ [us, 100] | min }}%"></span></div>
+    {% else %}
+      <div class="stat-value">—</div><div class="sub">所選期間沒有文字請求</div>
+    {% endif %}
+  </div>
 </section>
 {% endif %}
 
-<section class="card">
-  <form method="get" action="/" class="range">
-    <label>從 <input type="date" name="start" value="{{ start.isoformat() }}"></label>
-    <label>到 <input type="date" name="end" value="{{ end.isoformat() }}"></label>
-    <button type="submit">查詢</button>
-    <span class="quick">
-      {% for r in ranges %}<a href="/?start={{ r.start.isoformat() }}&end={{ r.end.isoformat() }}">{{ r.label }}</a>{% endfor %}
-    </span>
-    <a class="button secondary" href="/export.csv?start={{ start.isoformat() }}&end={{ end.isoformat() }}">匯出 Excel（CSV）</a>
-  </form>
-  {% if summary %}
-  <p class="muted">所選期間 {{ start.isoformat() }} ～ {{ end.isoformat() }}：共 {{ summary.count }} 筆請求，花費 <strong>{{ summary.total | usd }}</strong></p>
-  {% for note in summary.notes %}<p class="notice">{{ note }}</p>{% endfor %}
-  {% endif %}
-</section>
-
 {% if summary %}
-<section class="card">
-  <h2>每日花費趨勢</h2>
-  <div class="chart"><canvas id="dailyChart"></canvas></div>
-</section>
+{% for note in summary.notes %}<p class="notice">{{ note }}</p>{% endfor %}
 
+{# ---------------- 每日花費 ---------------- #}
 <section class="card">
-  <h2>依專案</h2>
-  <p class="hint">點專案名稱可展開：誰用了、用哪個模型。「累計」＝專案開始至今所有同仁合計；紅色＝累計超過管理者設定的提醒金額（只提醒，不會擋）。</p>
-  <table class="data">
-    <thead><tr><th>專案</th><th>狀態</th><th class="num">次數</th><th class="num">所選期間花費</th><th class="num">累計花費</th><th class="num">提醒金額</th></tr></thead>
-    <tbody>
-    {% for p in summary.projects %}
-      <tr class="{{ 'over-row' if p.over else '' }}">
-        <td>
-          {% if p.detail %}
-          <details>
-            <summary>{{ p.name }}</summary>
-            <table class="inner">
-              <thead><tr><th>同仁</th><th>模型</th><th class="num">次數</th><th class="num">花費</th></tr></thead>
-              <tbody>
-              {% for d in p.detail %}
-                <tr><td>{{ d.person }}</td><td>{{ d.model }}</td><td class="num">{{ d.count }}</td><td class="num">{{ d.spend | usd }}</td></tr>
-              {% endfor %}
-              </tbody>
-            </table>
-          </details>
-          {% else %}{{ p.name }}{% endif %}
-        </td>
-        <td><span class="status s-{{ p.status }}">{{ p.status }}</span></td>
-        <td class="num">{{ p.count }}</td>
-        <td class="num">{{ p.spend | usd }}</td>
-        <td class="num">{{ p.total | usd }}</td>
-        <td class="num">{{ p.alert | usd if p.alert is not none else '—' }}</td>
-      </tr>
-    {% else %}
-      <tr><td colspan="6" class="muted">這段期間沒有花費紀錄。</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
+  <div class="card-head">
+    <h2>每日花費</h2>
+    <span class="card-sub">{{ start.isoformat() }} ～ {{ end.isoformat() }}，美元</span>
+  </div>
+  <div class="chart" id="daily-chart">
+    <svg role="img" aria-label="每日花費長條圖"></svg>
+    <div class="tooltip" role="status"></div>
+  </div>
+  <script id="daily-data" type="application/json">{{ summary.daily | tojson }}</script>
+  <details class="table-view">
+    <summary>查看表格</summary>
+    <div class="table-scroll">
+      <table class="data">
+        <thead><tr><th>日期</th><th class="num">花費</th></tr></thead>
+        <tbody>
+        {% for d in summary.daily %}<tr><td>{{ d.date }}</td><td class="num">{{ d.spend | usd }}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
 </section>
 
 <section class="grid2">
+  {# ---------------- 依專案 ---------------- #}
   <div class="card">
-    <h2>依人</h2>
-    <p class="hint">本月 ＝ 本月至今花費 ÷ 每人每月提醒金額。紅色＝本月已超過（只提醒，不會擋）。</p>
-    <table class="data">
-      <thead><tr><th>同仁</th><th class="num">次數</th><th class="num">所選期間花費</th><th>本月 / 提醒金額</th></tr></thead>
-      <tbody>
-      {% for p in summary.people %}
-        <tr class="{{ 'over-row' if p.over else '' }}">
-          <td>{{ p.person }}</td>
-          <td class="num">{{ p.count }}</td>
-          <td class="num">{{ p.spend | usd }}</td>
-          <td>
-            {% if p.pct is not none %}
-              <div class="bar small {{ 'over' if p.pct >= 100 else ('warn' if p.pct >= 80 else '') }}"><span style="width: {{ [p.pct, 100] | min }}%"></span></div>
-              {{ p.month_spend | usd }} / {{ p.alert | usd }}（{{ p.pct | pct }}）
-            {% else %}{{ p.month_spend | usd }} <span class="muted">（未設提醒金額）</span>{% endif %}
-          </td>
-        </tr>
-      {% else %}
-        <tr><td colspan="4" class="muted">這段期間沒有花費紀錄。</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
+    <div class="card-head">
+      <h2>依專案</h2>
+      <span class="card-sub">長條＝所選期間；量表＝專案累計 ÷ 提醒金額</span>
+    </div>
+    {% set pmax = (summary.projects | map(attribute='spend') | max) if summary.projects else 0 %}
+    <ul class="ranked">
+    {% for p in summary.projects %}
+      <li>
+        <div class="rk-head">
+          <span class="rk-name">{{ p.name }} <span class="status s-{{ p.status }}">{{ p.status }}</span>
+            {% if p.over %}<span class="flag">超過提醒金額</span>{% endif %}</span>
+          <span class="rk-value">{{ p.spend | usd }}</span>
+        </div>
+        <div class="rk-track"><div class="rk-fill" style="width: {{ (p.spend / pmax * 100) if pmax else 0 }}%"></div></div>
+        <div class="rk-meta"><span>{{ p.count }} 次</span><span>累計 {{ p.total | usd }}</span></div>
+        {% if p.alert %}
+          {% set ap = p.total / p.alert * 100 %}
+          <div class="rk-meter">
+            <div class="meter-label"><span>累計 / 提醒金額</span><span>{{ p.total | usd }} / {{ p.alert | usd }}（{{ ap | pct }}）</span></div>
+            <div class="meter slim {{ 'over' if p.over else ('warn' if ap >= 80 else '') }}"><span style="width: {{ [ap, 100] | min }}%"></span></div>
+          </div>
+        {% endif %}
+        {% if p.detail %}
+        <details>
+          <summary>誰用了、用哪個模型</summary>
+          <table class="inner">
+            <thead><tr><th>同仁</th><th>模型</th><th class="num">次數</th><th class="num">花費</th></tr></thead>
+            <tbody>
+            {% for d in p.detail %}
+              <tr><td>{{ d.person }}</td><td>{{ d.model }}</td><td class="num">{{ d.count }}</td><td class="num">{{ d.spend | usd }}</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </details>
+        {% endif %}
+      </li>
+    {% else %}
+      <li class="empty">這段期間沒有花費紀錄。</li>
+    {% endfor %}
+    </ul>
   </div>
+
+  {# ---------------- 依人 ---------------- #}
   <div class="card">
-    <h2>依類別與模型</h2>
-    <div class="chart small"><canvas id="categoryChart"></canvas></div>
-    <table class="data">
-      <thead><tr><th>模型</th><th>類別</th><th class="num">次數</th><th class="num">花費</th></tr></thead>
-      <tbody>
-      {% for m in summary.models %}
-        <tr><td>{{ m.model }}</td><td>{{ m.category }}</td><td class="num">{{ m.count }}</td><td class="num">{{ m.spend | usd }}</td></tr>
-      {% else %}
-        <tr><td colspan="4" class="muted">這段期間沒有花費紀錄。</td></tr>
+    <div class="card-head">
+      <h2>依人</h2>
+      <span class="card-sub">長條＝所選期間；量表＝本月 ÷ 每人提醒金額</span>
+    </div>
+    {% set qmax = (summary.people | map(attribute='spend') | max) if summary.people else 0 %}
+    <ul class="ranked">
+    {% for p in summary.people %}
+      <li>
+        <div class="rk-head">
+          <span class="rk-name">{{ p.person }}{% if p.over %} <span class="flag">本月超過提醒</span>{% endif %}</span>
+          <span class="rk-value">{{ p.spend | usd }}</span>
+        </div>
+        <div class="rk-track"><div class="rk-fill" style="width: {{ (p.spend / qmax * 100) if qmax else 0 }}%"></div></div>
+        <div class="rk-meta"><span>{{ p.count }} 次</span></div>
+        <div class="rk-meter">
+          {% if p.pct is not none %}
+            <div class="meter-label"><span>本月 / 提醒金額</span><span>{{ p.month_spend | usd }} / {{ p.alert | usd }}（{{ p.pct | pct }}）</span></div>
+            <div class="meter slim {{ 'over' if p.over else ('warn' if p.pct >= 80 else '') }}"><span style="width: {{ [p.pct, 100] | min }}%"></span></div>
+          {% else %}
+            <div class="meter-label"><span>本月 {{ p.month_spend | usd }}</span><span class="muted">未設提醒金額</span></div>
+          {% endif %}
+        </div>
+      </li>
+    {% else %}
+      <li class="empty">這段期間沒有花費紀錄。</li>
+    {% endfor %}
+    </ul>
+  </div>
+</section>
+
+<section class="grid2">
+  {# ---------------- 依類別：分段長條（整體拆成部分） ---------------- #}
+  <div class="card">
+    <div class="card-head"><h2>文字、圖片、影片</h2><span class="card-sub">所選期間各佔多少</span></div>
+    {% set cats = [('文字', 's1'), ('圖片', 's2'), ('影片', 's3')] %}
+    {% set ctotal = summary.categories.values() | sum %}
+    {% if ctotal > 0 %}
+      <div class="segbar" role="img" aria-label="{% for name, cls in cats %}{{ name }} {{ summary.categories[name] | usd }}（{{ (summary.categories[name] / ctotal * 100) | pct }}）{{ '、' if not loop.last }}{% endfor %}">
+        {% for name, cls in cats %}
+          {% set share = summary.categories[name] / ctotal * 100 %}
+          {% if share > 0 %}
+            <div class="seg {{ cls }}" style="flex: {{ share }} 1 0" title="{{ name }} {{ summary.categories[name] | usd }}（{{ share | pct }}）">{% if share >= 12 %}{{ share | pct }}{% endif %}</div>
+          {% endif %}
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="segbar empty-bar"></div>
+    {% endif %}
+    <ul class="legend">
+      {% for name, cls in cats %}
+        <li><span class="key {{ cls }}"></span>{{ name }} <strong>{{ summary.categories[name] | usd }}</strong></li>
       {% endfor %}
-      </tbody>
-    </table>
+    </ul>
+  </div>
+
+  {# ---------------- 依模型 ---------------- #}
+  <div class="card">
+    <div class="card-head"><h2>依模型</h2><span class="card-sub">所選期間</span></div>
+    {% set mmax = (summary.models | map(attribute='spend') | max) if summary.models else 0 %}
+    <ul class="ranked">
+    {% for m in summary.models %}
+      <li>
+        <div class="rk-head">
+          <span class="rk-name">{{ m.model }} <span class="status">{{ m.category }}</span></span>
+          <span class="rk-value">{{ m.spend | usd }}</span>
+        </div>
+        <div class="rk-track"><div class="rk-fill" style="width: {{ (m.spend / mmax * 100) if mmax else 0 }}%"></div></div>
+        <div class="rk-meta"><span>{{ m.count }} 次</span></div>
+      </li>
+    {% else %}
+      <li class="empty">這段期間沒有花費紀錄。</li>
+    {% endfor %}
+    </ul>
   </div>
 </section>
 {% endif %}
 {% endblock %}
 
 {% block scripts %}
-{% if summary %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script>
-  const daily = {{ summary.daily | tojson }};
-  const categories = {{ summary.categories | tojson }};
-  if (window.Chart) {
-    new Chart(document.getElementById('dailyChart'), {
-      type: 'line',
-      data: {
-        labels: daily.map(d => d.date.slice(5)),
-        datasets: [{ label: '每日花費（美元）', data: daily.map(d => d.spend),
-                     borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,.12)', fill: true, tension: .25 }]
-      },
-      options: { maintainAspectRatio: false, plugins: { legend: { display: false } },
-                 scales: { y: { beginAtZero: true, ticks: { callback: v => '$' + v } } } }
-    });
-    new Chart(document.getElementById('categoryChart'), {
-      type: 'doughnut',
-      data: {
-        labels: Object.keys(categories),
-        datasets: [{ data: Object.values(categories), backgroundColor: ['#2563eb', '#f59e0b', '#10b981'] }]
-      },
-      options: { maintainAspectRatio: false, plugins: { legend: { position: 'right' },
-                 tooltip: { callbacks: { label: c => c.label + '：$' + Number(c.raw).toFixed(2) } } } }
-    });
-  } else {
-    document.querySelectorAll('.chart').forEach(el => el.innerHTML = '<p class="muted">圖表元件載入失敗（主機或這台電腦可能連不到網際網路），表格資料仍正確。</p>');
-  }
-</script>
-{% endif %}
+{% if summary %}<script src="/static/charts.js?v=3" defer></script>{% endif %}
 {% endblock %}

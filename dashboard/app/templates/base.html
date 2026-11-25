@@ -4,16 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}AI Hub 花費儀表板{% endblock %}</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=2">
 </head>
 <body>
+  {% set path = request.url.path %}
   <header class="topbar">
-    <a class="brand" href="/">AI Hub 花費儀表板</a>
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">AI</span>AI Hub 花費儀表板</a>
     {% if user %}
     <nav>
-      <a href="/">總覽</a>
-      {% if user.role == 'admin' %}<a href="/settings">設定</a>{% endif %}
-      <a href="/account">我的帳號</a>
+      <a href="/" class="{{ 'active' if path == '/' else '' }}">總覽</a>
+      {% if user.role == 'admin' %}<a href="/settings" class="{{ 'active' if path.startswith('/settings') else '' }}">設定</a>{% endif %}
+      <a href="/account" class="{{ 'active' if path.startswith('/account') else '' }}">我的帳號</a>
       <form method="post" action="/logout" class="inline">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <button type="submit" class="link">登出（{{ user.username }}）</button>
