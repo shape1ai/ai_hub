@@ -20,10 +20,10 @@
 ## 記帳怎麼運作
 
 - **人**：Open WebUI 設 `ENABLE_FORWARD_USER_INFO_HEADERS=true`，後端自動送 `X-OpenWebUI-User-Email`；LiteLLM 用 `general_settings.user_header_mappings`（備援 `user_header_name`）把它當成 end user（customer）。同仁無法偽造，因為 LiteLLM 只接受主機內部連線。
-- **專案**：`openwebui/functions/project_selector.py`（Open WebUI 全域 Filter，2.0）。inlet 把 `body["tags"]` 覆寫成 `["project:<專案名>"]`（Open WebUI 0.13 會原樣轉給 LiteLLM，已實測），LiteLLM 存進 `LiteLLM_SpendLogs.request_tags`，並用 status 事件在回覆上方顯示「記帳專案」。
+- **專案**：`openwebui/functions/project_selector.py`（Open WebUI 全域 Filter，2.1）。inlet 把 `body["tags"]` 覆寫成 `["project:<專案名>"]`（Open WebUI 0.13 會原樣轉給 LiteLLM，已實測），LiteLLM 存進 `LiteLLM_SpendLogs.request_tags`，並用 status 事件在回覆上方顯示「記帳專案」。
   - 判斷順序：對話所在資料夾（含上層）名稱＝同仁所屬專案 → UserValve 手動選擇（非成員就丟例外拒絕）→ 只屬於一個專案 → `內部／未分類`。
   - 專案＝Open WebUI 群組；`[結案]` 開頭＝結案；`[非專案]` 開頭＝不是專案。外掛與 `dashboard/app/data.py` 用同一套規則，改要一起改。
-  - 外掛在背景（每分鐘最多一次）替每位專案成員建立同名根資料夾；只新增，不刪、不改名。
+  - 外掛在背景每 60 秒替每位專案成員建立同名根資料夾；只新增，不刪、不改名。背景工作在模組載入時啟動（inlet 也會補啟動），存在 `sys._aihub_project_folder_sync_task`，模組重新載入時先取消舊的，避免兩份同時跑建出重複資料夾。Open WebUI 重啟後要等第一則訊息載入外掛才開始。
   - Open WebUI 0.13 的 Groups API 是 async，下拉選單選項函式必須同步，所以群組查詢用 `open_webui.internal.db.SessionLocal` 直接查 `"group"` + `group_member`。升級 Open WebUI 後先確認這兩個表與 `Folders`/`Chats.get_chat_folder_id` 還在。
   - 外掛的安裝版本在 Open WebUI 資料庫裡；改了 repo 的檔案要再貼到管理者面板 → 函式（ID `project_selector`）。
 - **背景請求**（自動標題等）沒有專案標籤：LiteLLM 用 `extra_spend_tag_headers: [x-openwebui-chat-id]` 記下對話編號，儀表板用同一對話的專案補上。
@@ -43,7 +43,10 @@ docker compose restart litellm         # 改完 litellm/config.yaml 後
 .\scripts\backup.ps1                   # 手動備份
 .\scripts\add-model.ps1 -Name <代號> -InputPrice <$/1M> -OutputPrice <$/1M> [-CachedPrice] [-Description]
 .\scripts\add-model.ps1 -Name <代號> -Remove
+.\scripts\acceptance-test.ps1          # 驗收測試（約 $0.03；-NoImage 約 $0.001）
 ```
+
+`acceptance-test.ps1` 把 `scripts/acceptance_test.py` 複製進 open-webui 與 dashboard 容器分階段執行：虛構帳號 `acceptance-a/b@example.com`、群組「驗收測試-甲／乙」（description 有標記，清除時只刪有標記的），核對 `dashboard/app/data.py` 的 `fetch_rows` 歸屬，最後刪除帳號、對話、資料夾、圖片檔與群組（LiteLLM 花費紀錄保留）。改外掛規則或儀表板歸屬邏輯時，預期結果表要一起改。
 
 新增／移除聊天模型一律用 `add-model.ps1`（管理者也是用它）：它把區塊插在 `litellm/config.yaml` 的 `# [add-model.ps1]` 標記行上方（不要刪那一行）、重啟並在失敗時還原、用 `model-test@ai-hub.local` 發測試確認花費非 0，再用 Open WebUI 容器內的 `Models` / `AccessGrants` 把模型設為公開。圖片模型 `gpt-image` / `nano-banana` 不走這個腳本。
 
@@ -63,7 +66,8 @@ docker compose restart litellm         # 改完 litellm/config.yaml 後
 1. 先 `.\scripts\backup.ps1`。
 2. 到 GitHub releases 確認新版本的發佈說明（特別是資料庫遷移）。
 3. 取得新版本 digest，改 `docker-compose.yml` 的 `image:`（版本號與 `@sha256:` 都要改）。
-4. `docker compose up -d`，確認 `docker compose ps` 全部 healthy，再實測聊天與儀表板。
+4. `docker compose up -d`，確認 `docker compose ps` 全部 healthy，再跑 `.\scripts\acceptance-test.ps1`（先告知管理者，約 $0.03）。
+   - Open WebUI 0.13.5（2026-11-25）暫緩：對話儲存不可逆轉換、資料夾大改。等修正版且發佈滿兩週。
 5. 若儀表板出現「沒有權限」：`.\scripts\grant-dashboard-readonly.ps1`。
 6. 有問題：把 `image:` 改回舊版本，`docker compose up -d`；資料庫遷移不能倒退時，用 `restore.ps1` 還原升級前的備份。
 

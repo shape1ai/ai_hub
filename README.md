@@ -35,4 +35,4 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 
 ## 目前狀態
 
-設定檔、外掛、儀表板與腳本已寫好，**尚未在主機上實際執行與驗收**。驗收清單見架設計畫。
+2026-11-26：已在主機上架設完成並通過驗收測試（`.\scripts\acceptance-test.ps1`），公司網路內的網址是 `http://192.168.0.53:3000`（儀表板 `:3001`）。升級或改外掛後請再跑一次驗收測試。

@@ -1,7 +1,7 @@
 """
 title: 專案選單（AI Hub 記帳）
 author: ai-hub
-version: 2.0.0
+version: 2.1.0
 description: 自動判斷每筆請求屬於哪個專案（對話所在的專案資料夾 → 手動選擇 → 唯一參與的專案 → 內部／未分類），貼上專案標籤給 LiteLLM 記帳，並在回覆上方顯示「記帳專案」。專案 = Open WebUI 群組。
 """
 
@@ -22,8 +22,10 @@ description: 自動判斷每筆請求屬於哪個專案（對話所在的專案�
 #   3. 同仁只屬於一個專案 → 該專案
 #   4. 其他 → 內部／未分類
 #
-# 專案資料夾會自動建立：每位同仁被加進專案群組後，最晚在任何人下次發訊息後約 1 分鐘內，
-# 他的側邊欄就會出現同名資料夾（重新整理頁面即可看到）。同仁只要在那個資料夾裡開新對話。
+# 專案資料夾會自動建立：外掛在背景每分鐘檢查一次群組成員，同仁被加進專案群組後
+# 約 1 分鐘內，他的側邊欄就會出現同名資料夾（重新整理頁面即可看到），不用等任何人發訊息。
+# 例外：Open WebUI 剛重啟、還沒有任何人發過訊息時，背景檢查要等第一則訊息才會開始。
+# 同仁只要在那個資料夾裡開新對話。
 #
 # 人的身分不靠這個外掛：Open WebUI 後端會自動把登入者 email 放在
 # X-OpenWebUI-User-Email 標頭送給 LiteLLM。就算這個外掛故障或被停用，
@@ -32,7 +34,7 @@ description: 自動判斷每筆請求屬於哪個專案（對話所在的專案�
 
 import asyncio
 import logging
-import time
+import sys
 from typing import Optional
 
 from pydantic import BaseModel, Field
@@ -47,8 +49,9 @@ NON_PROJECT_PREFIX = "[非專案]"
 FOLDER_SYNC_SECONDS = 60
 MAX_FOLDER_DEPTH = 10
 
-_last_folder_sync = 0.0
-_background_tasks: set = set()
+# 背景檢查的工作存在 sys 上（不是本模組），這樣管理者更新外掛、模組重新載入時，
+# 新版會先停掉舊版的背景檢查，不會兩份同時跑而建出重複資料夾。
+_SYNC_TASK_ATTR = "_aihub_project_folder_sync_task"
 
 
 def _is_project_group(name: str) -> bool:
@@ -120,16 +123,33 @@ async def sync_project_folders() -> None:
             log.exception("[專案選單] 建立 %s 的專案資料夾失敗", user_id)
 
 
-async def _sync_folders_in_background() -> None:
-    global _last_folder_sync
-    now = time.monotonic()
-    if now - _last_folder_sync < FOLDER_SYNC_SECONDS:
-        return
-    _last_folder_sync = now
+async def _folder_sync_loop() -> None:
+    while True:
+        try:
+            await sync_project_folders()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("[專案選單] 同步專案資料夾失敗")
+        await asyncio.sleep(FOLDER_SYNC_SECONDS)
+
+
+def _ensure_folder_sync_loop(restart: bool = False) -> None:
+    """確保背景每分鐘檢查一次專案資料夾（整個 Open WebUI 只跑一份）。"""
     try:
-        await sync_project_folders()
-    except Exception:
-        log.exception("[專案選單] 同步專案資料夾失敗")
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return  # 不在事件迴圈裡（例如單純匯入檢查），等第一則訊息再啟動
+    task = getattr(sys, _SYNC_TASK_ATTR, None)
+    if task is not None and not task.done():
+        if not restart:
+            return
+        task.cancel()
+    setattr(sys, _SYNC_TASK_ATTR, loop.create_task(_folder_sync_loop()))
+
+
+# 模組載入時（管理者儲存外掛、或第一則訊息時）就啟動；已有舊版在跑就換成新版
+_ensure_folder_sync_loop(restart=True)
 
 
 async def folder_project(metadata: dict, user_id: str, allowed: list) -> Optional[str]:
@@ -196,10 +216,8 @@ class Filter:
         metadata = __metadata__ or {}
         selected = str(getattr(user.get("valves"), "current_project", None) or AUTO).strip()
 
-        # 順便替專案成員補建資料夾（背景執行、每分鐘最多一次，不影響這筆請求）
-        task = asyncio.create_task(_sync_folders_in_background())
-        _background_tasks.add(task)
-        task.add_done_callback(_background_tasks.discard)
+        # 背景檢查若還沒啟動（或意外停了）就啟動它；不影響這筆請求
+        _ensure_folder_sync_loop()
 
         try:
             allowed = await asyncio.to_thread(project_names_for_user, user_id)
