@@ -79,13 +79,13 @@ try {
         @{ p = 'A'; m = 'gpt-6-luna'; j = $P2; why = '甲在「乙」資料夾' },
         @{ p = 'A'; m = 'gpt-6-luna'; j = $P1; why = '甲在「甲」的子資料夾' }
     )
-    if (-not $NoImage) { $expected += @{ p = 'A'; m = '橫式'; j = $P1; why = '圖片依時間歸到前一筆的專案' } }
+    if (-not $NoImage) { $expected += @{ p = 'A'; m = '橫式*'; j = $P1; why = '圖片依時間歸到前一筆的專案' } }
     $expected += @{ p = 'A'; m = 'gpt-6.1-terra'; j = $P2; why = 'Terra｜思考 記在底層模型 gpt-6.1-terra' }
 
     Test-Check "儀表板筆數 = $($expected.Count)" ($rows.Count -eq $expected.Count) "（實際 $($rows.Count) 筆）"
     for ($i = 0; $i -lt [Math]::Min($rows.Count, $expected.Count); $i++) {
         $e = $expected[$i]; $r = $rows[$i]
-        $ok = ($r.person -eq $e.p -and $r.model -eq $e.m -and $r.project -eq $e.j -and [double]$r.spend -gt 0)
+        $ok = ($r.person -eq $e.p -and $r.model -like $e.m -and $r.project -eq $e.j -and [double]$r.spend -gt 0)
         Test-Check ("{0}：記到「{1}」" -f $e.why, $e.j) $ok ("（實際：{0} {1} → {2}，`${3}）" -f $r.person, $r.model, $r.project, $r.spend)
     }
     $total = ($rows | Measure-Object -Property spend -Sum).Sum

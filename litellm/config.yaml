@@ -99,19 +99,20 @@ model_list:
   # 尺寸與品質設在 Open WebUI 管理者面板 → 設定 → 圖片（每個格式一條連線）。
   # 新增／改名要兩邊一起改，見維運手冊「生圖預設」。
   # （2026-11-26 前的舊名稱 簡報橫式、草稿 已移除，舊花費紀錄仍以舊名稱顯示在儀表板。）
-  - model_name: 自動（預設）
+  # 名稱裡含尺寸與實測價格（Open WebUI 的圖片選單只顯示名稱），價格變了要改名，見維運手冊。
+  - model_name: 自動（預設）依描述・約 $0.035–0.045
     litellm_params: *gpt_image_params
     model_info: *gpt_image_info
-  - model_name: 直式
+  - model_name: 直式 1024×1536・約 $0.035
     litellm_params: *gpt_image_params
     model_info: *gpt_image_info
-  - model_name: 橫式
+  - model_name: 橫式 1536×1024・約 $0.035
     litellm_params: *gpt_image_params
     model_info: *gpt_image_info
-  - model_name: 方形
+  - model_name: 方形 1024×1024・約 $0.045
     litellm_params: *gpt_image_params
     model_info: *gpt_image_info
-  - model_name: 精修
+  - model_name: 精修 依描述・約 $0.04–0.055
     litellm_params: *gpt_image_params
     model_info: *gpt_image_info
   - model_name: nano-banana

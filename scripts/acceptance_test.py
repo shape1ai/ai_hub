@@ -151,9 +151,12 @@ elif PHASE == "chat":
         res["a_subfolder_p1"] = chat("A", folder_id=r.json().get("id"))[0] if r.ok else "subfolder HTTP %s" % r.status_code
         # 5. 緊接著生一張橫式圖（最便宜的格式；沒有對話編號，儀表板要靠時間歸到「甲」）
         if image:
+            # 名稱含價格、可能會改，所以用連線 ID「landscape」找
+            models = requests.get(BASE + "/api/v1/images/models", headers=hdr("A")).json()
+            ref = next((m["id"] for m in models if m.get("connection_id") == "landscape"), None)
             r = requests.post(BASE + "/api/v1/images/generations", headers=hdr("A"),
-                              json={"model": "landscape:橫式", "prompt": "簡單的藍色圓形圖示，白色背景"}, timeout=300)
-            res["a_image"] = r.status_code
+                              json={"model": ref, "prompt": "簡單的藍色圓形圖示，白色背景"}, timeout=300)
+            res["a_image"] = r.status_code if ref else "找不到連線 landscape"
         # 6. A 在「乙」資料夾用 Terra｜思考
         res["a_think_p2"] = chat("A", prompt="請想一想，再用一句話回答：三的平方是多少？",
                                  model="gpt-6.1-terra-think", folder_id=fa[P2])[0]
