@@ -149,11 +149,11 @@ elif PHASE == "chat":
         # 4. A 在「甲」底下的子資料夾
         r = requests.post(BASE + "/api/v1/folders/", headers=hdr("A"), json={"name": "子資料夾", "parent_id": fa[P1]})
         res["a_subfolder_p1"] = chat("A", folder_id=r.json().get("id"))[0] if r.ok else "subfolder HTTP %s" % r.status_code
-        # 5. 緊接著生一張草稿圖（沒有對話編號，儀表板要靠時間歸到「甲」）
+        # 5. 緊接著生一張橫式圖（最便宜的格式；沒有對話編號，儀表板要靠時間歸到「甲」）
         if image:
             r = requests.post(BASE + "/api/v1/images/generations", headers=hdr("A"),
-                              json={"model": "draft:草稿", "prompt": "簡單的藍色圓形圖示，白色背景"}, timeout=300)
-            res["a_image_draft"] = r.status_code
+                              json={"model": "landscape:橫式", "prompt": "簡單的藍色圓形圖示，白色背景"}, timeout=300)
+            res["a_image"] = r.status_code
         # 6. A 在「乙」資料夾用 Terra｜思考
         res["a_think_p2"] = chat("A", prompt="請想一想，再用一句話回答：三的平方是多少？",
                                  model="gpt-6.1-terra-think", folder_id=fa[P2])[0]

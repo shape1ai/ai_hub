@@ -94,19 +94,21 @@ model_list:
       cache_read_input_image_token_cost: 0.000002
       output_cost_per_image_token: 0.00003
 
-  # 生圖預設組合：同一個圖片模型、同樣價格，只是名稱不同，方便同仁在生圖時挑格式，
-  # 儀表板「依模型」也看得出各格式用了多少。尺寸與品質設在 Open WebUI 管理者面板 → 設定 → 圖片
-  # （每個預設一條連線）。新增／改名要兩邊一起改，見維運手冊「生圖預設」。
-  - model_name: 簡報橫式
-    litellm_params: *gpt_image_params
-    model_info: *gpt_image_info
-  - model_name: 方形
+  # 生圖格式：同一個圖片模型、同樣價格，只是名稱不同，方便同仁在生圖時挑格式，
+  # 儀表板「依模型」也看得出各格式用了多少。名稱就是同仁在「圖片 ＞」看到的選項名稱；
+  # 尺寸與品質設在 Open WebUI 管理者面板 → 設定 → 圖片（每個格式一條連線）。
+  # 新增／改名要兩邊一起改，見維運手冊「生圖預設」。
+  # （2026-11-26 前的舊名稱 簡報橫式、草稿 已移除，舊花費紀錄仍以舊名稱顯示在儀表板。）
+  - model_name: 自動（預設）
     litellm_params: *gpt_image_params
     model_info: *gpt_image_info
   - model_name: 直式
     litellm_params: *gpt_image_params
     model_info: *gpt_image_info
-  - model_name: 草稿
+  - model_name: 橫式
+    litellm_params: *gpt_image_params
+    model_info: *gpt_image_info
+  - model_name: 方形
     litellm_params: *gpt_image_params
     model_info: *gpt_image_info
   - model_name: 精修

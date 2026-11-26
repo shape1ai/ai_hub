@@ -29,7 +29,7 @@
 - **背景請求**（自動標題等）沒有專案標籤：LiteLLM 用 `extra_spend_tag_headers: [x-openwebui-chat-id]` 記下對話編號，儀表板用同一對話的專案補上。
 - **圖片／影片**：GPT-6 在對話中用原生工具 `generate_image` 生圖時，圖片請求**沒有**對話編號也沒有專案標籤（只有人）。儀表板用「同一人前後 `MEDIA_MATCH_SECONDS`（120 秒）內最近的有專案標籤請求」補上專案（`dashboard/app/data.py`）。
 - **推理程度**：Open WebUI 三個基本模型的 params 都是 `reasoning_effort: low`；「思考／深度思考」是 Open WebUI 自訂模型（`gpt-6.1-terra-think`、`gpt-6.2-sol-think` = medium、`gpt-6.2-sol-deep` = high，base_model_id 指向基本模型），不在 LiteLLM 設定裡，花費記在底層模型名下。`add-model.ps1` 新增的模型預設 low（`-Effort`），`-Remove` 會連同以它為底的自訂模型一起刪。
-- **生圖預設**：`litellm/config.yaml` 的 簡報橫式／方形／直式／草稿／精修 都是 `gpt-image-2.6-flare` 的別名（YAML anchor 共用價格）；尺寸與 quality 設在 Open WebUI 圖片設定的五條連線（slide/square/portrait/draft/hq）。這五個名稱在 Open WebUI 模型清單是停用的。
+- **生圖預設**：`litellm/config.yaml` 的 自動（預設）／直式／橫式／方形／精修 都是 `gpt-image-2.6-flare` 的別名（YAML anchor 共用價格）；尺寸與 quality 設在 Open WebUI 圖片設定的五條連線（auto/portrait/landscape/square/hq），生成與改圖預設 `auto:自動（預設）`。圖片選單顯示模型 ID 當名稱、連線名稱當說明（只寫尺寸與價格）。「自動」「精修」的連線尺寸是 1024x1024：原生工具 `generate_image` 的 `size` 參數由聊天模型依描述帶入並蓋過連線尺寸（不要設成 `auto`，OpenAI 會給 1312×1199 之類的尺寸）。這五個名稱在 Open WebUI 模型清單是停用的。舊名稱 簡報橫式、草稿 已於 2026-11-26 移除。
 - **預算政策（管理者 2026-11-25 決定）**：LiteLLM 不設任何預算、不擋人也不擋專案。唯一的硬上限是 OpenAI 後台的全公司每月上限。每人（本月至今）與每專案（累計）只在儀表板標紅，提醒金額存在儀表板的 SQLite 設定（`person_monthly_alert`、`project_alerts`）。不要重新加回 LiteLLM 的 `max_end_user_budget_id`，除非管理者要求。
 
 ## 常用指令（在專案資料夾的 PowerShell）
@@ -43,7 +43,7 @@ docker compose restart litellm         # 改完 litellm/config.yaml 後
 .\scripts\backup.ps1                   # 手動備份
 .\scripts\add-model.ps1 -Name <代號> -InputPrice <$/1M> -OutputPrice <$/1M> [-CachedPrice] [-Description]
 .\scripts\add-model.ps1 -Name <代號> -Remove
-.\scripts\acceptance-test.ps1          # 驗收測試（約 $0.03；-NoImage 約 $0.001）
+.\scripts\acceptance-test.ps1          # 驗收測試（約 $0.04；-NoImage 約 $0.001）
 ```
 
 `acceptance-test.ps1` 把 `scripts/acceptance_test.py` 複製進 open-webui 與 dashboard 容器分階段執行：虛構帳號 `acceptance-a/b@example.com`、群組「驗收測試-甲／乙」（description 有標記，清除時只刪有標記的），核對 `dashboard/app/data.py` 的 `fetch_rows` 歸屬，最後刪除帳號、對話、資料夾、圖片檔與群組（LiteLLM 花費紀錄保留）。改外掛規則或儀表板歸屬邏輯時，預期結果表要一起改。
@@ -66,7 +66,7 @@ docker compose restart litellm         # 改完 litellm/config.yaml 後
 1. 先 `.\scripts\backup.ps1`。
 2. 到 GitHub releases 確認新版本的發佈說明（特別是資料庫遷移）。
 3. 取得新版本 digest，改 `docker-compose.yml` 的 `image:`（版本號與 `@sha256:` 都要改）。
-4. `docker compose up -d`，確認 `docker compose ps` 全部 healthy，再跑 `.\scripts\acceptance-test.ps1`（先告知管理者，約 $0.03）。
+4. `docker compose up -d`，確認 `docker compose ps` 全部 healthy，再跑 `.\scripts\acceptance-test.ps1`（先告知管理者，約 $0.04）。
    - Open WebUI 0.13.5（2026-11-25）暫緩：對話儲存不可逆轉換、資料夾大改。等修正版且發佈滿兩週。
 5. 若儀表板出現「沒有權限」：`.\scripts\grant-dashboard-readonly.ps1`。
 6. 有問題：把 `image:` 改回舊版本，`docker compose up -d`；資料庫遷移不能倒退時，用 `restore.ps1` 還原升級前的備份。

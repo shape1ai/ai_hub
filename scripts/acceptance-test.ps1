@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   升級 Open WebUI／LiteLLM 之後、或改了專案外掛之後執行一次。
-  * 會真的呼叫 OpenAI，一次約 $0.03（大部分是一張草稿圖；加 -NoImage 約 $0.001）。
+  * 會真的呼叫 OpenAI，一次約 $0.04（大部分是一張橫式圖；加 -NoImage 約 $0.001）。
   * 測試帳號 acceptance-a@example.com / acceptance-b@example.com 與群組「驗收測試-甲／乙」測完自動刪除。
   * 花費紀錄會留在 LiteLLM（儀表板會看到這兩個測試帳號與「已刪除」的測試專案，金額很小）。
   * 全部通過顯示 [OK]，任何一項不對顯示 [失敗] 並以結束代碼 1 結束。
@@ -40,7 +40,7 @@ function Test-Check([string]$Name, [bool]$Pass, [string]$Detail = '') {
 }
 
 Write-Step '準備'
-$cost = '約 $0.03'; if ($NoImage) { $cost = '約 $0.001' }
+$cost = '約 $0.04'; if ($NoImage) { $cost = '約 $0.001' }
 Write-Host "    這個測試會真的呼叫 OpenAI（$cost），用虛構帳號，測完自動刪除。"
 foreach ($svc in 'open-webui', 'dashboard') {
     # docker compose cp 會把進度印到錯誤輸出，PowerShell 5.1 會誤當成失敗，所以暫時放寬
@@ -66,7 +66,7 @@ try {
     foreach ($k in 'b_outside_forged', 'a_outside', 'a_folder_p2', 'a_subfolder_p1', 'a_think_p2') {
         Test-Check "對話成功：$k" ($c.$k -eq 200) "（$($c.$k)）"
     }
-    if (-not $NoImage) { Test-Check '生圖成功（草稿）' ($c.a_image_draft -eq 200) "（$($c.a_image_draft)）" }
+    if (-not $NoImage) { Test-Check '生圖成功（橫式）' ($c.a_image -eq 200) "（$($c.a_image)）" }
     Test-Check '手動選自己不在的專案會被擋下' ([bool]$c.b_manual_nonmember_refused) "（HTTP $($c.b_manual_nonmember)）"
 
     Write-Step '3. 核對儀表板的歸屬'
@@ -79,7 +79,7 @@ try {
         @{ p = 'A'; m = 'gpt-6-luna'; j = $P2; why = '甲在「乙」資料夾' },
         @{ p = 'A'; m = 'gpt-6-luna'; j = $P1; why = '甲在「甲」的子資料夾' }
     )
-    if (-not $NoImage) { $expected += @{ p = 'A'; m = '草稿'; j = $P1; why = '圖片依時間歸到前一筆的專案' } }
+    if (-not $NoImage) { $expected += @{ p = 'A'; m = '橫式'; j = $P1; why = '圖片依時間歸到前一筆的專案' } }
     $expected += @{ p = 'A'; m = 'gpt-6.1-terra'; j = $P2; why = 'Terra｜思考 記在底層模型 gpt-6.1-terra' }
 
     Test-Check "儀表板筆數 = $($expected.Count)" ($rows.Count -eq $expected.Count) "（實際 $($rows.Count) 筆）"
