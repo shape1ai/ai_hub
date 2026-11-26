@@ -1,7 +1,7 @@
 """
 title: 專案選單（AI Hub 記帳）
 author: ai-hub
-version: 2.1.0
+version: 2.2.0
 description: 自動判斷每筆請求屬於哪個專案（對話所在的專案資料夾 → 手動選擇 → 唯一參與的專案 → 內部／未分類），貼上專案標籤給 LiteLLM 記帳，並在回覆上方顯示「記帳專案」。專案 = Open WebUI 群組。
 """
 
@@ -18,7 +18,7 @@ description: 自動判斷每筆請求屬於哪個專案（對話所在的專案�
 # 每筆請求記到哪個專案（依序，第一個成立的就用）：
 #   1. 對話放在「專案資料夾」裡（資料夾或它的上層資料夾名稱 = 同仁所屬的專案）→ 該專案
 #   2. 同仁在「控制選項 → 設定項目 → 函式 → 專案選單」手動選了某個專案 → 該專案
-#      （選了自己不屬於的專案 → 拒絕送出）
+#      （選的專案已結案、或同仁已不在其中 → 不擋下，改用 3、4 自動判斷，並在「記帳專案」說明）
 #   3. 同仁只屬於一個專案 → 該專案
 #   4. 其他 → 內部／未分類
 #
@@ -235,18 +235,19 @@ class Filter:
             except Exception:
                 log.exception("[專案選單] 讀取對話資料夾失敗")
 
+            # 手動選過、但已結案或已不是成員的專案：不擋下，當成「自動」處理，並在狀態列說明
+            stale = selected not in (AUTO, UNCLASSIFIED) and selected not in allowed
+            if stale:
+                selected = AUTO
+
             if in_folder:
                 project, reason = in_folder, "依專案資料夾"
             elif selected not in (AUTO, UNCLASSIFIED):
-                if selected not in allowed:
-                    raise Exception(
-                        f"你不在專案「{selected}」，或這個專案已結案。"
-                        "請把對話放到側邊欄的專案資料夾，或到「控制選項 → 設定項目 → 函式 → "
-                        "專案選單」把「目前專案」改回「自動」。"
-                    )
                 project, reason = selected, "手動選擇"
             elif selected == AUTO and len(allowed) == 1:
                 project, reason = allowed[0], "你唯一參與的專案"
+            if stale and not in_folder:
+                reason += "；你之前選的專案已結案或你已不在其中，已改為自動判斷"
 
         # 一律覆寫，不接受使用者自己送來的標籤（避免記到別人的專案）
         body["tags"] = [TAG_PREFIX + project]

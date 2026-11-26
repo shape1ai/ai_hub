@@ -6,7 +6,7 @@
 
 PHASE（環境變數）：
   setup     在 open-webui 容器：註冊兩人（應為待核准）→ 核准 → 建立專案群組並加入成員
-  chat      在 open-webui 容器：專案外／專案資料夾／子資料夾對話、生圖、思考模型、冒用標籤、手動選非成員專案
+  chat      在 open-webui 容器：專案外／專案資料夾／子資料夾對話、生圖、思考模型、冒用標籤、手動選非成員專案（應改用自動）
   dashboard 在 dashboard 容器：用儀表板自己的統計邏輯，列出測試同仁從 SINCE 起的每筆花費歸屬
   cleanup   在 open-webui 容器：刪除測試帳號、對話、資料夾、圖片檔、群組
 每個階段最後印一行 JSON 給 PowerShell 判讀。
@@ -160,12 +160,10 @@ elif PHASE == "chat":
         # 6. A 在「乙」資料夾用 Terra｜思考
         res["a_think_p2"] = chat("A", prompt="請想一想，再用一句話回答：三的平方是多少？",
                                  model="gpt-6.1-terra-think", folder_id=fa[P2])[0]
-    # 7. B 手動選了自己不在的專案 → 應被拒絕
+    # 7. B 手動選了自己不在（或已結案）的專案 → 不擋下，改用自動判斷（B 只在甲 → 記到甲）
     vurl = BASE + "/api/v1/functions/id/project_selector/valves/user/update"
     requests.post(vurl, headers=hdr("B"), json={"current_project": P2})
-    code, text_ = chat("B")
-    res["b_manual_nonmember"] = code
-    res["b_manual_nonmember_refused"] = code != 200 and "你不在專案" in text_
+    res["b_manual_nonmember"] = chat("B")[0]
     requests.post(vurl, headers=hdr("B"), json={"current_project": AUTO})
     out(res)
 

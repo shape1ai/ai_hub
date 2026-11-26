@@ -21,7 +21,7 @@
 
 - **人**：Open WebUI 設 `ENABLE_FORWARD_USER_INFO_HEADERS=true`，後端自動送 `X-OpenWebUI-User-Email`；LiteLLM 用 `general_settings.user_header_mappings`（備援 `user_header_name`）把它當成 end user（customer）。同仁無法偽造，因為 LiteLLM 只接受主機內部連線。
 - **專案**：`openwebui/functions/project_selector.py`（Open WebUI 全域 Filter，2.1）。inlet 把 `body["tags"]` 覆寫成 `["project:<專案名>"]`（Open WebUI 0.13 會原樣轉給 LiteLLM，已實測），LiteLLM 存進 `LiteLLM_SpendLogs.request_tags`，並用 status 事件在回覆上方顯示「記帳專案」。
-  - 判斷順序：對話所在資料夾（含上層）名稱＝同仁所屬專案 → UserValve 手動選擇（非成員就丟例外拒絕）→ 只屬於一個專案 → `內部／未分類`。
+  - 判斷順序：對話所在資料夾（含上層）名稱＝同仁所屬專案 → UserValve 手動選擇（選的專案已結案或已不是成員：不擋下，當成「自動」繼續判斷，status 加註說明；2.2.0 起）→ 只屬於一個專案 → `內部／未分類`。
   - 專案＝Open WebUI 群組；`[結案]` 開頭＝結案；`[非專案]` 開頭＝不是專案。外掛與 `dashboard/app/data.py` 用同一套規則，改要一起改。
   - 外掛在背景每 60 秒替每位專案成員建立同名根資料夾；只新增，不刪、不改名。背景工作在模組載入時啟動（inlet 也會補啟動），存在 `sys._aihub_project_folder_sync_task`，模組重新載入時先取消舊的，避免兩份同時跑建出重複資料夾。Open WebUI 重啟後要等第一則訊息載入外掛才開始。
   - Open WebUI 0.13 的 Groups API 是 async，下拉選單選項函式必須同步，所以群組查詢用 `open_webui.internal.db.SessionLocal` 直接查 `"group"` + `group_member`。升級 Open WebUI 後先確認這兩個表與 `Folders`/`Chats.get_chat_folder_id` 還在。

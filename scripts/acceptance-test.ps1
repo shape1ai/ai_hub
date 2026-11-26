@@ -67,7 +67,7 @@ try {
         Test-Check "對話成功：$k" ($c.$k -eq 200) "（$($c.$k)）"
     }
     if (-not $NoImage) { Test-Check '生圖成功（橫式）' ($c.a_image -eq 200) "（$($c.a_image)）" }
-    Test-Check '手動選自己不在的專案會被擋下' ([bool]$c.b_manual_nonmember_refused) "（HTTP $($c.b_manual_nonmember)）"
+    Test-Check '手動選了自己不在的專案：不擋下' ($c.b_manual_nonmember -eq 200) "（HTTP $($c.b_manual_nonmember)）"
 
     Write-Step '3. 核對儀表板的歸屬'
     Start-Sleep -Seconds 10  # LiteLLM 寫入花費紀錄需要幾秒
@@ -81,6 +81,7 @@ try {
     )
     if (-not $NoImage) { $expected += @{ p = 'A'; m = '橫式*'; j = $P1; why = '圖片依時間歸到前一筆的專案' } }
     $expected += @{ p = 'A'; m = 'gpt-6.1-terra'; j = $P2; why = 'Terra｜思考 記在底層模型 gpt-6.1-terra' }
+    $expected += @{ p = 'B'; m = 'gpt-6-luna'; j = $P1; why = '乙手動選了不在的專案，改用自動（唯一參與的專案）' }
 
     Test-Check "儀表板筆數 = $($expected.Count)" ($rows.Count -eq $expected.Count) "（實際 $($rows.Count) 筆）"
     for ($i = 0; $i -lt [Math]::Min($rows.Count, $expected.Count); $i++) {
