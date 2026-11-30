@@ -2,7 +2,7 @@
 驗收測試的容器內部分。不要直接執行，請用 scripts\\acceptance-test.ps1。
 
 用兩個虛構同仁（acceptance-a@example.com、acceptance-b@example.com）與兩個虛構專案
-（驗收測試-甲、驗收測試-乙）走一遍同仁會做的事，測完全部刪除（花費紀錄會留下，金額約 $0.03）。
+（驗收測試-甲、驗收測試-乙）走一遍同仁會做的事，測完全部刪除（花費紀錄由 acceptance-test.ps1 在 postgres 容器刪除）。
 
 PHASE（環境變數）：
   setup     在 open-webui 容器：註冊兩人（應為待核准）→ 核准 → 建立專案群組並加入成員

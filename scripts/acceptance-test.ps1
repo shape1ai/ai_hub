@@ -6,7 +6,7 @@
   升級 Open WebUI／LiteLLM 之後、或改了專案外掛之後執行一次。
   * 會真的呼叫 OpenAI，一次約 $0.04（大部分是一張橫式圖；加 -NoImage 約 $0.001）。
   * 測試帳號 acceptance-a@example.com / acceptance-b@example.com 與群組「驗收測試-甲／乙」測完自動刪除。
-  * 花費紀錄會留在 LiteLLM（儀表板會看到這兩個測試帳號與「已刪除」的測試專案，金額很小）。
+  * 測完也會刪掉這兩個測試帳號在 LiteLLM 的花費紀錄，儀表板不會留下測試資料（OpenAI 後台仍會算這筆小額花費）。
   * 全部通過顯示 [OK]，任何一項不對顯示 [失敗] 並以結束代碼 1 結束。
 
 .EXAMPLE
@@ -21,7 +21,7 @@ Assert-Docker
 
 $P1 = '驗收測試-甲'; $P2 = '驗收測試-乙'; $Unc = '內部／未分類'
 $Script = Join-Path $PSScriptRoot 'acceptance_test.py'
-$failures = 0
+$failures = 0; $dashboardChecked = $false
 
 function Invoke-Phase([string]$Service, [string]$Phase, [string]$WorkDir, [hashtable]$Env = @{}) {
     $envArgs = @('-e', "PHASE=$Phase", '-e', 'PYTHONIOENCODING=utf-8')
@@ -33,6 +33,24 @@ function Invoke-Phase([string]$Service, [string]$Phase, [string]$WorkDir, [hasht
     $json = @($out) | Where-Object { "$_".TrimStart().StartsWith('{') } | Select-Object -Last 1
     if (-not $json) { throw "$Service 的 $Phase 階段沒有回傳結果。請看 docker compose logs --tail 100 $Service。" }
     return ($json | ConvertFrom-Json)
+}
+
+function Remove-TestSpend {
+    # 只刪兩個虛構帳號的花費紀錄（儀表板讀 LiteLLM_SpendLogs）；OpenAI 那邊的實際花費不受影響
+    $users = "'acceptance-a@example.com','acceptance-b@example.com'"
+    $sql = @"
+begin;
+delete from "LiteLLM_SpendLogs" where end_user in ($users);
+delete from "LiteLLM_DailyEndUserSpend" where end_user_id in ($users);
+delete from "LiteLLM_EndUserTable" where user_id in ($users);
+commit;
+select count(*) from "LiteLLM_SpendLogs" where end_user in ($users);
+"@
+    $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try {
+        $out = $sql | & docker compose exec -T postgres psql -U postgres -d litellm -q -t -A -v ON_ERROR_STOP=1 2>$null
+    } finally { $ErrorActionPreference = $prev }
+    if ($LASTEXITCODE -ne 0 -or "$(@($out) | Select-Object -Last 1)".Trim() -ne '0') { throw '刪除測試花費紀錄失敗' }
 }
 
 function Test-Check([string]$Name, [bool]$Pass, [string]$Detail = '') {
@@ -72,7 +90,7 @@ try {
     Write-Step '3. 核對儀表板的歸屬'
     Start-Sleep -Seconds 10  # LiteLLM 寫入花費紀錄需要幾秒
     $d = Invoke-Phase 'dashboard' 'dashboard' '/srv' @{ SINCE = "$since" }
-    $rows = @($d.rows)
+    $rows = @($d.rows); $dashboardChecked = $true
     $expected = @(
         @{ p = 'B'; m = 'gpt-6-luna'; j = $P1; why = '乙不在資料夾、只屬於一個專案、冒用的標籤被覆寫' },
         @{ p = 'A'; m = 'gpt-6-luna'; j = $Unc; why = '甲不在資料夾、屬於兩個專案' },
@@ -102,6 +120,11 @@ finally {
         $r = Invoke-Phase 'open-webui' 'cleanup' '/app/backend'
         Write-Ok "已刪除測試帳號 $($r.removed_users) 個，以及它們的對話、資料夾、圖片與測試群組"
     } catch { Write-Fail "清除失敗：$($_.Exception.Message)（可以再執行一次本腳本，開頭會先清掉）"; $failures++ }
+    try {
+        if (-not $dashboardChecked) { Start-Sleep -Seconds 15 }  # 中途失敗時，等 LiteLLM 把還沒寫入的花費紀錄寫完再刪
+        Remove-TestSpend
+        Write-Ok '已刪除測試帳號的花費紀錄（儀表板不會留下測試資料）'
+    } catch { Write-Fail "$($_.Exception.Message)（可以再執行一次本腳本，最後會再刪一次）"; $failures++ }
     foreach ($svc in 'open-webui', 'dashboard') {
         $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
         try { & docker compose exec -T $svc rm -f /tmp/acceptance_test.py 2>$null | Out-Null } finally { $ErrorActionPreference = $prev }
@@ -111,6 +134,7 @@ finally {
 Write-Host ''
 if ($failures -eq 0) {
     Write-Host '驗收測試全部通過。' -ForegroundColor Green
+    exit 0
 } else {
     Write-Host "驗收測試有 $failures 項沒通過，請把上面的畫面截圖給維護人員。" -ForegroundColor Red
     exit 1

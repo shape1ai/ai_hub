@@ -46,7 +46,7 @@ docker compose restart litellm         # 改完 litellm/config.yaml 後
 .\scripts\acceptance-test.ps1          # 驗收測試（約 $0.04；-NoImage 約 $0.001）
 ```
 
-`acceptance-test.ps1` 把 `scripts/acceptance_test.py` 複製進 open-webui 與 dashboard 容器分階段執行：虛構帳號 `acceptance-a/b@example.com`、群組「驗收測試-甲／乙」（description 有標記，清除時只刪有標記的），核對 `dashboard/app/data.py` 的 `fetch_rows` 歸屬，最後刪除帳號、對話、資料夾、圖片檔與群組（LiteLLM 花費紀錄保留）。改外掛規則或儀表板歸屬邏輯時，預期結果表要一起改。
+`acceptance-test.ps1` 把 `scripts/acceptance_test.py` 複製進 open-webui 與 dashboard 容器分階段執行：虛構帳號 `acceptance-a/b@example.com`、群組「驗收測試-甲／乙」（description 有標記，清除時只刪有標記的），核對 `dashboard/app/data.py` 的 `fetch_rows` 歸屬，最後刪除帳號、對話、資料夾、圖片檔與群組，並在 postgres 容器刪除這兩個測試帳號的 `LiteLLM_SpendLogs`、`LiteLLM_DailyEndUserSpend`、`LiteLLM_EndUserTable` 紀錄（儀表板不留測試資料）。改外掛規則或儀表板歸屬邏輯時，預期結果表要一起改。
 
 新增／移除聊天模型一律用 `add-model.ps1`（管理者也是用它）：它把區塊插在 `litellm/config.yaml` 的 `# [add-model.ps1]` 標記行上方（不要刪那一行）、重啟並在失敗時還原、用 `model-test@ai-hub.local` 發測試確認花費非 0，再用 Open WebUI 容器內的 `Models` / `AccessGrants` 把模型設為公開。圖片模型 `gpt-image` / `nano-banana` 不走這個腳本。
 
