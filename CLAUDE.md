@@ -40,13 +40,17 @@ docker compose logs --tail 200 litellm # 看記錄
 docker compose up -d                   # 啟動／套用設定變更
 docker compose restart litellm         # 改完 litellm/config.yaml 後
 .\scripts\setup.ps1                    # 第一次架設（可重複執行）
-.\scripts\backup.ps1                   # 手動備份
+.\scripts\backup.ps1                   # 手動備份（本機資料夾＋公司 OneDrive 加密 zip）
+.\scripts\set-cloud-backup.ps1         # 設定雲端備份（管理者親自跑：會顯示密碼）
+.\scripts\unpack-backup.ps1 -Zip <zip> # 解開雲端加密備份，再用 restore.ps1 還原
 .\scripts\add-model.ps1 -Name <代號> -InputPrice <$/1M> -OutputPrice <$/1M> [-CachedPrice] [-Description]
 .\scripts\add-model.ps1 -Name <代號> -Remove
 .\scripts\acceptance-test.ps1          # 驗收測試（約 $0.04；-NoImage 約 $0.001）
 ```
 
 `acceptance-test.ps1` 把 `scripts/acceptance_test.py` 複製進 open-webui 與 dashboard 容器分階段執行：虛構帳號 `acceptance-a/b@example.com`、群組「驗收測試-甲／乙」（description 有標記，清除時只刪有標記的），核對 `dashboard/app/data.py` 的 `fetch_rows` 歸屬，最後刪除帳號、對話、資料夾、圖片檔與群組，並在 postgres 容器刪除這兩個測試帳號的 `LiteLLM_SpendLogs`、`LiteLLM_DailyEndUserSpend`、`LiteLLM_EndUserTable` 紀錄（儀表板不留測試資料）。改外掛規則或儀表板歸屬邏輯時，預期結果表要一起改。
+
+備份：`backup.ps1` 每天 12:30（工作排程器）做本機資料夾 `C:\ai-hub-backups\<stamp>`；`.env` 有 `BACKUP_CLOUD_DIR` 時再用 Windows 內建 `tar.exe` 做 AES-256 zip（密碼 `BACKUP_ZIP_PASSWORD`，經 `_common.ps1` 的 `Invoke-Tar` 傳，不印出），解開比對雜湊後搬進公司 OneDrive 資料夾，再用 Shell 屬性 `System.StorageProviderState`（4＝待上傳、2＝已同步）等上傳。只接受公司帳號的 OneDrive（登錄檔 `OneDrive\Accounts\Business*`）；主機上另有個人 OneDrive，不要用。結果寫到 `C:\ai-hub-backups\backup-status.json` 並複製到儀表板 `/data/backup-status.json`，`dashboard/app/backup_status.py` 據此只對管理者顯示提醒。`restore.ps1` 的還原前安全備份用 `-NoCloud`（不做雲端、不改狀態）。
 
 新增／移除聊天模型一律用 `add-model.ps1`（管理者也是用它）：它把區塊插在 `litellm/config.yaml` 的 `# [add-model.ps1]` 標記行上方（不要刪那一行）、重啟並在失敗時還原、用 `model-test@ai-hub.local` 發測試確認花費非 0，再用 Open WebUI 容器內的 `Models` / `AccessGrants` 把模型設為公開。圖片模型 `gpt-image` / `nano-banana` 不走這個腳本。
 
@@ -80,6 +84,6 @@ litellm/config.yaml              模型清單、記帳設定
 postgres/init/                   第一次建立資料庫與帳號（必須是 LF 換行）
 openwebui/functions/             專案選單外掛（貼到 Open WebUI 管理者面板）
 dashboard/                       中文儀表板（app/data.py 統計邏輯、app/main.py 路由）
-scripts/                         PowerShell：setup、新增/移除模型、備份、還原、主機檢查
+scripts/                         PowerShell：setup、新增/移除模型、備份（含雲端加密）、還原、主機檢查
 維運手冊.md / 同仁使用說明.md    給人看的文件
 ```

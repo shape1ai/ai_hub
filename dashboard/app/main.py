@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import data, store
+from . import backup_status, data, store
 
 log = logging.getLogger("dashboard")
 BASE = Path(__file__).parent
@@ -211,6 +211,7 @@ def index(request: Request, start: str | None = None, end: str | None = None):
         overview=overview,
         error=error,
         unclassified=data.UNCLASSIFIED,
+        backup_notices=backup_status.notices() if user["role"] == "admin" else [],
     )
 
 

@@ -5,6 +5,7 @@
 
 .PARAMETER BackupDir
   要還原的備份資料夾，例如 C:\ai-hub-backups\20261125-123000
+  雲端的加密備份（ai-hub-*.zip）先用 scripts\unpack-backup.ps1 解開，再把解開的資料夾給本腳本。
 
 .NOTES
   換新主機還原時：先把備份裡的 env.backup 複製成專案資料夾的 .env，執行一次 scripts\setup.ps1，再執行本腳本。
@@ -15,6 +16,7 @@ param(
 )
 . "$PSScriptRoot\_common.ps1"
 
+if ($BackupDir -like '*.zip') { throw "這是加密的雲端備份，請先解開：.\scripts\unpack-backup.ps1 -Zip `"$BackupDir`"" }
 $BackupDir = (Resolve-Path $BackupDir).Path
 foreach ($f in 'litellm.dump', 'openwebui.dump', 'openwebui-data.tgz') {
     if (-not (Test-Path (Join-Path $BackupDir $f))) { throw "備份資料夾裡找不到 $f，這不是完整的備份。" }
@@ -41,7 +43,7 @@ try {
 
     Write-Step '還原前，先備份目前狀態'
     $preRoot = Split-Path $BackupDir -Parent
-    & "$PSScriptRoot\backup.ps1" -BackupRoot (Join-Path $preRoot ("pre-restore-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))) -KeepDays 3650
+    & "$PSScriptRoot\backup.ps1" -BackupRoot (Join-Path $preRoot ("pre-restore-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))) -KeepDays 3650 -NoCloud
     if ($LASTEXITCODE -ne 0) { throw '還原前的安全備份失敗，已停止還原（目前資料沒有被動到）。' }
 
     Write-Step '停止會寫入資料的服務'

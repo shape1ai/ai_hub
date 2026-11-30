@@ -66,6 +66,72 @@ function Invoke-Native([string]$What, [scriptblock]$Command) {
     if ($LASTEXITCODE -ne 0) { throw "$What 失敗（結束代碼 $LASTEXITCODE）。" }
 }
 
+function ConvertTo-NativeArg([string]$Value) {
+    # Windows 命令列的引號規則（PowerShell 5.1 自己處理含 " 的參數會出錯）
+    if ($Value -and $Value -notmatch '[\s"]') { return $Value }
+    $v = [regex]::Replace($Value, '(\\*)"', '$1$1\"')
+    $v = [regex]::Replace($v, '(\\+)$', '$1$1')
+    return '"' + $v + '"'
+}
+
+function Invoke-Tar([string[]]$Arguments, [string]$What) {
+    # 用 Windows 內建的 tar.exe（libarchive）建立／解開 AES-256 加密 zip，不必另外安裝軟體。
+    # 參數裡可能有密碼，所以不印出參數，錯誤訊息也只顯示 tar 的輸出。
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = Join-Path $env:SystemRoot 'System32\tar.exe'
+    $psi.Arguments = ($Arguments | ForEach-Object { ConvertTo-NativeArg $_ }) -join ' '
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $stdout = $p.StandardOutput.ReadToEndAsync()
+    $stderr = $p.StandardError.ReadToEnd()
+    $p.WaitForExit()
+    if ($p.ExitCode -ne 0) { throw "$What 失敗：$($stderr.Trim())" }
+    return $stdout.Result
+}
+
+function Get-CompanyOneDrive {
+    # 只找「公司或學校帳號」的 OneDrive（登錄檔 Accounts\Business*），不會用個人 OneDrive
+    $root = 'HKCU:\Software\Microsoft\OneDrive\Accounts'
+    if (-not (Test-Path $root)) { return $null }
+    foreach ($k in Get-ChildItem $root | Where-Object { $_.PSChildName -like 'Business*' }) {
+        $p = Get-ItemProperty $k.PSPath
+        if ($p.UserFolder -and (Test-Path $p.UserFolder)) { return [pscustomobject]@{ Folder = $p.UserFolder; Email = $p.UserEmail } }
+    }
+    return $null
+}
+
+function Get-OneDriveSyncState([string]$Path) {
+    # 'uploaded'＝已上傳；'pending'＝還在等上傳；'unknown'＝不在 OneDrive 資料夾或讀不到
+    try {
+        $item = (New-Object -ComObject Shell.Application).NameSpace((Split-Path $Path -Parent)).ParseName((Split-Path $Path -Leaf))
+        switch ([int]$item.ExtendedProperty('System.StorageProviderState')) {
+            2 { return 'uploaded' }   # 已同步（實測：新檔案先是 4，上傳完變成 2）
+            4 { return 'pending' }
+            default { return 'unknown' }
+        }
+    } catch { return 'unknown' }
+}
+
+function New-BackupPassword {
+    # 20 個英數字（去掉容易看錯的 0 O 1 l I），每 5 個一組：約 115 位元，不怕暴力破解，也不會有引號問題
+    $chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
+    $limit = 256 - (256 % $chars.Length)  # 丟掉會造成偏差的位元組
+    $picked = New-Object System.Text.StringBuilder
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $one = New-Object byte[] 1
+        while ($picked.Length -lt 20) {
+            $rng.GetBytes($one)
+            if ($one[0] -lt $limit) { [void]$picked.Append($chars[$one[0] % $chars.Length]) }
+        }
+    } finally { $rng.Dispose() }
+    $s = $picked.ToString()
+    return ($s.Substring(0, 5), $s.Substring(5, 5), $s.Substring(10, 5), $s.Substring(15, 5)) -join '-'
+}
+
 function Wait-Http([string]$Url, [string]$Name, [int]$TimeoutSeconds = 300) {
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ((Get-Date) -lt $deadline) {

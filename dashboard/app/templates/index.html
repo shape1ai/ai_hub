@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% for note in backup_notices %}<p class="notice">備份：{{ note }}</p>{% endfor %}
 
 {# ---------------- 篩選列：一排，放在所有圖表上方 ---------------- #}
 <form method="get" action="/" class="filters" aria-label="期間">
