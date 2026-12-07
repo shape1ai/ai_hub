@@ -14,20 +14,43 @@ model_list:
   # 價格：美元／每 100 萬 tokens（輸入 / 快取輸入 / 輸出），來源 https://developers.openai.com/api/docs/pricing
   # 目前 LiteLLM 版本還不認得的新模型，在 model_info 手動填官方價格，儀表板才算得出花費。
   # 升級 LiteLLM 後若它已內建這些模型的價格，可以把手動價格刪掉（留著也不影響，以這裡為準）。
+  #
+  # 網路搜尋（2026-12-07 開啟）：GPT 模型會自己判斷要不要上網查，和 ChatGPT 官網一樣，同仁不用按開關。
+  #   * model 前面的「responses/」：改走 OpenAI 的 Responses API，搜尋工具只在這條路上能用。
+  #   * mode 一定要是 responses（寫 chat 會讓 LiteLLM 走回舊路，搜尋就不會開）。
+  #   * tools 的 web_search：允許模型搜尋。拿掉這兩行就關閉搜尋。
+  #   * search_context_cost_per_query：每次搜尋 $0.01（官方價 $10 / 1,000 次），儀表板才算得到。
+  #     有搜尋才收；搜到的網頁內容另外按模型的輸入價格計費（已包含在 tokens 裡）。
+  #   * 要整個退回不搜尋的舊做法：git 還原這個檔案，再重啟 litellm。
 
   # 最便宜、速度快：日常文書、翻譯、摘要（$0.10 / $0.01 / $0.50）
   - model_name: gpt-6-luna
     litellm_params:
-      model: openai/gpt-6-luna
+      model: openai/responses/gpt-6-luna
       api_key: os.environ/OPENAI_API_KEY
+      tools:
+        - type: web_search
+    model_info:
+      mode: responses
+      input_cost_per_token: 0.0000001
+      cache_read_input_token_cost: 0.00000001
+      output_cost_per_token: 0.0000005
+      input_cost_per_token_above_272k_tokens: 0.0000002
+      cache_read_input_token_cost_above_272k_tokens: 0.00000002
+      output_cost_per_token_above_272k_tokens: 0.00000075
+      search_context_cost_per_query: {search_context_size_low: 0.01, search_context_size_medium: 0.01, search_context_size_high: 0.01}
+      supports_vision: true
 
   # 中階：大部分工作夠用（$1 / $0.05 / $5）
   - model_name: gpt-6.1-terra
     litellm_params:
-      model: openai/gpt-6.1-terra
+      model: openai/responses/gpt-6.1-terra
       api_key: os.environ/OPENAI_API_KEY
+      tools:
+        - type: web_search
     model_info:
-      mode: chat
+      mode: responses
+      search_context_cost_per_query: {search_context_size_low: 0.01, search_context_size_medium: 0.01, search_context_size_high: 0.01}
       input_cost_per_token: 0.000001
       cache_read_input_token_cost: 0.00000005
       output_cost_per_token: 0.000005
@@ -39,10 +62,13 @@ model_list:
   # 高階：複雜分析、長文件（$2 / $0.10 / $10）
   - model_name: gpt-6.2-sol
     litellm_params:
-      model: openai/gpt-6.2-sol
+      model: openai/responses/gpt-6.2-sol
       api_key: os.environ/OPENAI_API_KEY
+      tools:
+        - type: web_search
     model_info:
-      mode: chat
+      mode: responses
+      search_context_cost_per_query: {search_context_size_low: 0.01, search_context_size_medium: 0.01, search_context_size_high: 0.01}
       input_cost_per_token: 0.000002
       cache_read_input_token_cost: 0.0000001
       output_cost_per_token: 0.00001
@@ -54,10 +80,13 @@ model_list:
   # 旗艦（預設不開放，約為 Sol 的 4 倍價格：$8 / $0.40 / $40）。要開放就拿掉下面的「# 」並重啟 litellm。
   # - model_name: gpt-6.2-astra
   #   litellm_params:
-  #     model: openai/gpt-6.2-astra
+  #     model: openai/responses/gpt-6.2-astra
   #     api_key: os.environ/OPENAI_API_KEY
+  #     tools:
+  #       - type: web_search
   #   model_info:
-  #     mode: chat
+  #     mode: responses
+  #     search_context_cost_per_query: {search_context_size_low: 0.01, search_context_size_medium: 0.01, search_context_size_high: 0.01}
   #     input_cost_per_token: 0.000008
   #     cache_read_input_token_cost: 0.0000004
   #     output_cost_per_token: 0.00004

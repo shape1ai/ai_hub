@@ -224,14 +224,19 @@ try {
     for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i].StartsWith($Marker)) { $markerAt = $i; break } }
     if ($markerAt -lt 0) { throw "在 litellm\config.yaml 找不到這一行：$Marker …（請勿刪除）。可從 git 還原：git checkout litellm/config.yaml" }
 
+    # OpenAI 模型和 Luna／Terra／Sol 一樣開網路搜尋（說明見 config.yaml 開頭的「網路搜尋」）
+    if ($Provider -eq 'openai') {
+        $routeLines = @("      model: openai/responses/$Name", "      api_key: os.environ/$keyVar", '      tools:', '        - type: web_search')
+        $modeLines = @('      mode: responses', '      search_context_cost_per_query: {search_context_size_low: 0.01, search_context_size_medium: 0.01, search_context_size_high: 0.01}')
+    } else {
+        $routeLines = @("      model: $Provider/$Name", "      api_key: os.environ/$keyVar")
+        $modeLines = @('      mode: chat')
+    }
     $block = @(
         "  # [add-model] $(Get-Date -Format 'yyyy-MM-dd') 新增，官方價格（每 100 萬 tokens）：輸入 `$$($InputPrice.ToString($Inv)) / 快取 `$$($CachedPrice.ToString($Inv)) / 輸出 `$$($OutputPrice.ToString($Inv))",
         "  - model_name: $Name",
-        "    litellm_params:",
-        "      model: $Provider/$Name",
-        "      api_key: os.environ/$keyVar",
-        "    model_info:",
-        "      mode: chat",
+        "    litellm_params:") + $routeLines + @(
+        "    model_info:") + $modeLines + @(
         "      input_cost_per_token: $(Format-PerToken $InputPrice)",
         "      cache_read_input_token_cost: $(Format-PerToken $CachedPrice)",
         "      output_cost_per_token: $(Format-PerToken $OutputPrice)",
