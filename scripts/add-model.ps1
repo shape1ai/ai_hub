@@ -104,6 +104,7 @@ from sqlalchemy import text
 from open_webui.internal.db import SessionLocal
 from open_webui.models.models import Models, ModelForm
 from open_webui.models.access_grants import AccessGrants
+from open_webui.models.tools import Tools
 
 name, action, desc = os.environ["AIHUB_MODEL"], os.environ["AIHUB_ACTION"], os.environ.get("AIHUB_DESC") or None
 display = os.environ.get("AIHUB_DISPLAY") or name
@@ -123,9 +124,17 @@ async def main():
     grants = [{"principal_type": "user", "principal_id": "*", "permission": "read"}]
     if action == "add":
         params = {"reasoning_effort": effort} if effort and effort != "default" else {}
-        form = ModelForm(id=name, base_model_id=None, name=display, meta={"description": desc}, params=params,
+        meta = {"description": desc}
+        # Attach the AI Hub file tool (scripts/install-tool.ps1) when it is installed; keep tools already on the model
+        existing = await Models.get_model_by_id(name)
+        tool_ids = list(((existing.meta.model_dump() if existing else {}) or {}).get("toolIds") or [])
+        if await Tools.get_tool_by_id("aihub_file_output") and "aihub_file_output" not in tool_ids:
+            tool_ids.append("aihub_file_output")
+        if tool_ids:
+            meta["toolIds"] = tool_ids
+        form = ModelForm(id=name, base_model_id=None, name=display, meta=meta, params=params,
                          access_grants=grants, is_active=True)
-        if await Models.get_model_by_id(name):
+        if existing:
             await Models.update_model_by_id(name, form, user_id=admin)
         else:
             await Models.insert_new_model(form, admin)
