@@ -25,10 +25,10 @@
   --p1: #257de0; --p2: #f47230; --p3: #00b894; --p4: #f2a600;
   --p5: #ee7fac; --p6: #008a17; --p7: #6a4ce2; --p8: #ec4647;
   --p-other: #b4b1a7;      /* 「其他 N 人」 */
-  /* 依人的各專案長條（管理者指定第一名用陶土色＝原本依人長條的顏色），其餘同 --p2 起的順序；
-     2026-12-10 驗證器：相鄰色亮／暗都通過；陶土色與第 8 色紅只有一人剛好用 8 個專案時才會同時出現 */
-  --q1: #c96442; --q2: #257de0; --q3: #00b894; --q4: #f2a600;
-  --q5: #ee7fac; --q6: #008a17; --q7: #6a4ce2; --q8: #ec4647;
+  /* 依人的各專案長條（管理者指定）：陶土色開頭，配深藍、深綠、土黃、梅紫、湖藍、灰紫、橄欖綠（低彩度、莫蘭迪感）；
+     2026-12-10 用 OKLCH 挑色（彩度剛好過驗證器的 0.1 下限），驗證器亮／暗都通過 */
+  --q1: #c96442; --q2: #2e5c94; --q3: #398659; --q4: #c7a250;
+  --q5: #9e5580; --q6: #28a3b6; --q7: #665298; --q8: #7e974d;
   --warn: #fab219;
   --critical: #d03b3b;
   --critical-soft: #fbe9e7;
@@ -56,8 +56,8 @@
     --on-series-3: #0b0b0b;
     --p1: #338ced; --p2: #e76624; --p3: #00a888; --p4: #d28e05;
     --p5: #e24d8b; --p6: #0aac23; --p7: #9887ef; --p8: #eb6263; --p-other: #5c5a53;
-    --q1: #b5573a; --q2: #338ced; --q3: #00a888; --q4: #d28e05;
-    --q5: #e24d8b; --q6: #0aac23; --q7: #9887ef; --q8: #eb6263;
+    --q1: #b5573a; --q2: #4273b0; --q3: #3b8d5d; --q4: #c1933e;
+    --q5: #ae648f; --q6: #36adbf; --q7: #7966ae; --q8: #839d53;
     --critical-soft: #3d2220;
     --good-ink: #0ca30c;
     --shadow: none;
@@ -72,8 +72,8 @@
   --good-ink: #0ca30c; --shadow: none;
   --p1: #338ced; --p2: #e76624; --p3: #00a888; --p4: #d28e05;
   --p5: #e24d8b; --p6: #0aac23; --p7: #9887ef; --p8: #eb6263; --p-other: #5c5a53;
-  --q1: #b5573a; --q2: #338ced; --q3: #00a888; --q4: #d28e05;
-  --q5: #e24d8b; --q6: #0aac23; --q7: #9887ef; --q8: #eb6263;
+  --q1: #b5573a; --q2: #4273b0; --q3: #3b8d5d; --q4: #c1933e;
+  --q5: #ae648f; --q6: #36adbf; --q7: #7966ae; --q8: #839d53;
 }
 
 * { box-sizing: border-box; }
@@ -308,10 +308,14 @@ code { background: var(--surface-2); padding: 1px 6px; border-radius: 6px; }
 /* 依專案／依人的每一列：左邊名稱＋分段長條＋圖例，右邊金額、小圓環、次數；明細收合列在下面整列寬 */
 .rk-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-items: start; }
 .rk-row > .rk-main { min-width: 0; }
-.rk-row > .rk-more { grid-column: 1 / -1; }
+/* 右欄跨兩列，「細部」緊接在圖例下面（不會被右欄高度撐出空行）；展開時改成整列寬、放在右欄下面 */
+.rk-row > .rk-side { grid-column: 2; grid-row: 1 / span 2; }
+.rk-row > .rk-more { grid-column: 1; grid-row: 2; margin-top: 4px; }
+.rk-row > .rk-more[open] { grid-column: 1 / -1; grid-row: 3; }
+.rk-row .pstack { height: 12px; }
 .rk-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 64px; }
 /* 小圓環（佔所選期間花費）：中性墨色，不用類別色，避免看成某個專案／同仁 */
-.ring { width: 52px; height: 52px; display: block; }
+.ring { width: 42px; height: 42px; display: block; }
 .ring circle { fill: none; stroke-width: 4.5; }
 .ring-track { stroke: var(--grid); }
 .ring-arc { stroke: var(--ink-2); }
