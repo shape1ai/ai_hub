@@ -169,24 +169,6 @@ h2 { font-size: 16px; font-weight: 650; margin: 0; }
 .flag::before { content: "▲"; color: var(--critical); font-size: 10px; }
 .flag.warn::before { color: #b97c00; }
 
-/* ---------- 每日花費（SVG 長條圖） ---------- */
-.chart { position: relative; width: 100%; }
-.chart svg { display: block; width: 100%; overflow: visible; }
-.chart .tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-.chart .gridline { stroke: var(--grid); stroke-width: 1; }
-.chart .base { stroke: var(--baseline); stroke-width: 1; }
-.chart .col { fill: var(--series-1); transition: opacity .12s; pointer-events: none; }
-.chart .col.dim { opacity: .55; }
-.chart .hit { fill: transparent; outline: none; }
-.chart .peak { fill: var(--ink-2); font-size: 11px; font-weight: 600; }
-.tooltip {
-  position: absolute; pointer-events: none; background: var(--ink); color: var(--page);
-  padding: 6px 10px; border-radius: 8px; font-size: 12px; white-space: nowrap; transform: translate(-50%, calc(-100% - 8px));
-  opacity: 0; transition: opacity .1s; z-index: 5; top: 0; left: 0;
-}
-.tooltip strong { display: block; font-size: 14px; }
-.tooltip.show { opacity: 1; }
-
 /* ---------- 排名長條（專案、人、模型） ---------- */
 .ranked { list-style: none; margin: 0; padding: 0; }
 .ranked > li { padding: 10px 0; border-top: 1px solid var(--grid); }
@@ -237,9 +219,6 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 table.inner { width: 100%; margin: 6px 0 2px; border-collapse: collapse; font-size: 13px; }
 table.inner th, table.inner td { padding: 4px 6px; border-bottom: 1px solid var(--grid); text-align: left; }
 table.inner th { color: var(--muted); font-weight: 600; font-size: 12px; }
-.table-view { margin-top: 12px; }
-.table-view > summary { cursor: pointer; color: var(--accent-ink); font-size: 13px; }
-.table-scroll { max-height: 280px; overflow: auto; margin-top: 8px; }
 
 /* ---------- 表單與按鈕 ---------- */
 .row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
@@ -296,3 +275,24 @@ code { background: var(--surface-2); padding: 1px 6px; border-radius: 6px; }
 .c5 { background: var(--p5); } .c6 { background: var(--p6); } .c7 { background: var(--p7); } .c8 { background: var(--p8); }
 .c0 { background: var(--p-other); }
 @media (forced-colors: active) { .pstack .pseg, .key { forced-color-adjust: none; } }
+
+/* ---------- 所選期間合計（依專案、依人上方一行） ---------- */
+.period-total { margin: 0 0 12px; color: var(--ink-2); font-size: 14px; }
+.period-total strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* ---------- 頁尾收合區：未分類佔比、依模型、文字／圖片／影片 ---------- */
+.more { display: flex; flex-direction: column; gap: 10px; }
+.card.fold { padding: 0; margin-bottom: 0; }
+.fold > summary {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap;
+  padding: 14px 22px; cursor: pointer; list-style: none;
+}
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: "▸"; color: var(--muted); margin-right: -4px; }
+.fold[open] > summary::before { content: "▾"; }
+.fold > summary:hover { background: var(--surface-2); border-radius: 16px; }
+.fold[open] > summary:hover { border-radius: 16px 16px 0 0; }
+.fold-title { font-weight: 600; flex: 1; }
+.fold-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.fold-value.muted { font-weight: 400; color: var(--muted); font-size: 13px; }
+.fold-body { padding: 4px 22px 18px; }

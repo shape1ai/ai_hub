@@ -39,11 +39,11 @@
   </div>
 </form>
 {% if project %}
-<p class="notice">目前只看「{{ project }}」：每日花費、依專案、依人、類別、模型都只算這個專案。頂端的本月總覽、「未分類」佔比、每人本月提醒仍是全公司的數字。
+<p class="notice">目前只看「{{ project }}」：依專案、依人、依模型、文字／圖片／影片都只算這個專案。頂端的本月總覽、「未分類」佔比、每人本月提醒仍是全公司的數字。
   <a href="/?start={{ start.isoformat() }}&end={{ end.isoformat() }}{% if sort != 'spend' %}&sort={{ sort }}{% endif %}">看全部專案</a></p>
 {% endif %}
 
-{# ---------------- 本月總覽：頭條數字＋預算進度條（依專案分段）+ 兩張統計卡 ---------------- #}
+{# ---------------- 本月總覽：頭條數字（含上月同期、上月全月）＋預算進度條（依專案分段） ---------------- #}
 {% if overview %}
 <section class="overview">
   <div class="card hero">
@@ -57,6 +57,7 @@
             · <span class="arrow">{{ '▲' if overview.change_pct > 0 else ('▼' if overview.change_pct < 0 else '＝') }}</span>
             {{ (overview.change_pct | abs) | pct }}
           {% endif %}
+          · 上月全月 {{ overview.last_full | usd }}
         </div>
       </div>
       <div class="budget-figure">
@@ -93,53 +94,13 @@
       </ul>
     {% endif %}
   </div>
-
-  <div class="card">
-    <div class="label">上月全月</div>
-    <div class="stat-value">{{ overview.last_full | usd }}</div>
-    {% if summary %}<div class="sub">所選期間 {{ summary.total | usd }} · {{ summary.count }} 次</div>{% endif %}
-  </div>
-
-  <div class="card">
-    <div class="label">「{{ unclassified }}」佔比（文字）</div>
-    {% if summary and summary.unclassified_text_share is not none %}
-      {% set us = summary.unclassified_text_share %}
-      <div class="stat-value">{{ us | pct }}</div>
-      <div class="sub">{% if us >= 30 %}<span class="flag warn">偏高：提醒同仁用專案資料夾</span>{% else %}所選期間，越低越好{% endif %}</div>
-      <div class="meter slim {{ 'warn' if us >= 30 else '' }}"><span style="width: {{ [us, 100] | min }}%"></span></div>
-    {% else %}
-      <div class="stat-value">—</div><div class="sub">所選期間沒有文字請求</div>
-    {% endif %}
-  </div>
 </section>
 {% endif %}
 
 {% if summary %}
 {% for note in summary.notes %}<p class="notice">{{ note }}</p>{% endfor %}
 
-{# ---------------- 每日花費 ---------------- #}
-<section class="card">
-  <div class="card-head">
-    <h2>每日花費</h2>
-    <span class="card-sub">{{ start.isoformat() }} ～ {{ end.isoformat() }}，美元</span>
-  </div>
-  <div class="chart" id="daily-chart">
-    <svg role="img" aria-label="每日花費長條圖"></svg>
-    <div class="tooltip" role="status"></div>
-  </div>
-  <script id="daily-data" type="application/json">{{ summary.daily | tojson }}</script>
-  <details class="table-view">
-    <summary>查看表格</summary>
-    <div class="table-scroll">
-      <table class="data">
-        <thead><tr><th>日期</th><th class="num">花費</th></tr></thead>
-        <tbody>
-        {% for d in summary.daily %}<tr><td>{{ d.date }}</td><td class="num">{{ d.spend | usd }}</td></tr>{% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </details>
-</section>
+<p class="period-total">所選期間（{{ start.month }}/{{ start.day }}–{{ end.month }}/{{ end.day }}{% if project %}，{{ project }}{% endif %}）合計 <strong>{{ summary.total | usd }}</strong> · {{ summary.count }} 次</p>
 
 <section class="grid2">
   {# ---------------- 依專案 ---------------- #}
@@ -246,54 +207,84 @@
   </div>
 </section>
 
-<section class="grid2">
-  {# ---------------- 依類別：分段長條（整體拆成部分） ---------------- #}
-  <div class="card">
-    <div class="card-head"><h2>文字、圖片、影片</h2><span class="card-sub">所選期間各佔多少</span></div>
-    {% set cats = [('文字', 's1'), ('圖片', 's2'), ('影片', 's3')] %}
-    {% set ctotal = summary.categories.values() | sum %}
-    {% if ctotal > 0 %}
-      <div class="segbar" role="img" aria-label="{% for name, cls in cats %}{{ name }} {{ summary.categories[name] | usd }}（{{ (summary.categories[name] / ctotal * 100) | pct }}）{{ '、' if not loop.last }}{% endfor %}">
-        {% for name, cls in cats %}
-          {% set share = summary.categories[name] / ctotal * 100 %}
-          {% if share > 0 %}
-            <div class="seg {{ cls }}" style="flex: {{ share }} 1 0" title="{{ name }} {{ summary.categories[name] | usd }}（{{ share | pct }}）">{% if share >= 12 %}{{ share | pct }}{% endif %}</div>
-          {% endif %}
-        {% endfor %}
-      </div>
-    {% else %}
-      <div class="segbar empty-bar"></div>
-    {% endif %}
-    <ul class="legend">
-      {% for name, cls in cats %}
-        <li><span class="key {{ cls }}"></span>{{ name }} <strong>{{ summary.categories[name] | usd }}</strong></li>
-      {% endfor %}
-    </ul>
-  </div>
+{# ---------------- 收合區：點標題展開 ---------------- #}
+<section class="more">
+  {# ---- 內部／未分類佔比（全公司、所選期間、只看文字） ---- #}
+  <details class="card fold">
+    <summary>
+      <span class="fold-title">「{{ unclassified }}」佔比（文字）</span>
+      {% if summary.unclassified_text_share is not none %}
+        {% set us = summary.unclassified_text_share %}
+        <span class="fold-value">{{ us | pct }}{% if us >= 30 %} <span class="flag warn">偏高</span>{% endif %}</span>
+      {% else %}<span class="fold-value muted">—</span>{% endif %}
+    </summary>
+    <div class="fold-body">
+      {% if summary.unclassified_text_share is not none %}
+        <div class="sub">所選期間、全公司，沒記到任何專案的文字花費比例。{% if us >= 30 %}偏高：提醒同仁用專案資料夾（維運手冊 3.4）。{% else %}越低越好。{% endif %}</div>
+        <div class="meter slim {{ 'warn' if us >= 30 else '' }}"><span style="width: {{ [us, 100] | min }}%"></span></div>
+      {% else %}
+        <div class="sub">所選期間沒有文字請求。</div>
+      {% endif %}
+    </div>
+  </details>
 
-  {# ---------------- 依模型 ---------------- #}
-  <div class="card">
-    <div class="card-head"><h2>依模型</h2><span class="card-sub">長條＝佔所選期間花費的比例</span></div>
-    <ul class="ranked">
-    {% for m in summary.models %}
-      <li>
-        <div class="rk-head">
-          <span class="rk-name">{{ m.model }} <span class="status">{{ m.category }}</span></span>
-          <span class="rk-value">{{ m.spend | usd }}</span>
+  {# ---- 依模型 ---- #}
+  <details class="card fold">
+    <summary>
+      <span class="fold-title">依模型</span>
+      <span class="fold-value muted">{{ summary.models | length }} 個模型</span>
+    </summary>
+    <div class="fold-body">
+      <div class="card-sub">長條＝佔所選期間花費的比例</div>
+      <ul class="ranked">
+      {% for m in summary.models %}
+        <li>
+          <div class="rk-head">
+            <span class="rk-name">{{ m.model }} <span class="status">{{ m.category }}</span></span>
+            <span class="rk-value">{{ m.spend | usd }}</span>
+          </div>
+          <div class="rk-track"><div class="rk-fill" style="width: {{ [m.share, 100] | min }}%"></div></div>
+          <div class="rk-meta"><span>佔 {{ m.share | share }}</span><span>{{ m.count }} 次</span></div>
+        </li>
+      {% else %}
+        <li class="empty">這段期間沒有花費紀錄。</li>
+      {% endfor %}
+      </ul>
+    </div>
+  </details>
+
+  {# ---- 文字、圖片、影片：分段長條（整體拆成部分） ---- #}
+  {% set cats = [('文字', 's1'), ('圖片', 's2'), ('影片', 's3')] %}
+  {% set ctotal = summary.categories.values() | sum %}
+  <details class="card fold">
+    <summary>
+      <span class="fold-title">文字、圖片、影片</span>
+      <span class="fold-value muted">{% for name, cls in cats %}{% if summary.categories[name] > 0 %}{{ name }} {{ (summary.categories[name] / ctotal * 100) | pct }}{{ '　' }}{% endif %}{% endfor %}</span>
+    </summary>
+    <div class="fold-body">
+      {% if ctotal > 0 %}
+        <div class="segbar" role="img" aria-label="{% for name, cls in cats %}{{ name }} {{ summary.categories[name] | usd }}（{{ (summary.categories[name] / ctotal * 100) | pct }}）{{ '、' if not loop.last }}{% endfor %}">
+          {% for name, cls in cats %}
+            {% set share = summary.categories[name] / ctotal * 100 %}
+            {% if share > 0 %}
+              <div class="seg {{ cls }}" style="flex: {{ share }} 1 0" title="{{ name }} {{ summary.categories[name] | usd }}（{{ share | pct }}）">{% if share >= 12 %}{{ share | pct }}{% endif %}</div>
+            {% endif %}
+          {% endfor %}
         </div>
-        <div class="rk-track"><div class="rk-fill" style="width: {{ [m.share, 100] | min }}%"></div></div>
-        <div class="rk-meta"><span>佔 {{ m.share | share }}</span><span>{{ m.count }} 次</span></div>
-      </li>
-    {% else %}
-      <li class="empty">這段期間沒有花費紀錄。</li>
-    {% endfor %}
-    </ul>
-  </div>
+      {% else %}
+        <div class="segbar empty-bar"></div>
+      {% endif %}
+      <ul class="legend">
+        {% for name, cls in cats %}
+          <li><span class="key {{ cls }}"></span>{{ name }} <strong>{{ summary.categories[name] | usd }}</strong></li>
+        {% endfor %}
+      </ul>
+    </div>
+  </details>
 </section>
 {% endif %}
 {% endblock %}
 
 {% block scripts %}
-{% if summary %}<script src="/static/charts.js?v=3" defer></script>{% endif %}
 <script src="/static/filters.js?v=1" defer></script>
 {% endblock %}

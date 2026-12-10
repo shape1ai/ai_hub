@@ -223,7 +223,6 @@ class Summary:
     end: date
     total: float = 0.0
     count: int = 0
-    daily: list = field(default_factory=list)
     projects: list = field(default_factory=list)
     people: list = field(default_factory=list)
     categories: dict = field(default_factory=dict)
@@ -310,7 +309,7 @@ def summarize(
 ) -> Summary:
     """alerts：各專案的「累計」提醒金額；person_alert：每人「每月」提醒金額。只標紅，不擋。
 
-    project：只看這個專案（None＝全部）。會影響每日花費、依專案、依人、類別、模型；
+    project：只看這個專案（None＝全部）。會影響依專案、依人、類別、模型；
     不影響頂端的本月總覽、「未分類」佔比、每人本月提醒（這些都是全公司／全部專案的數字）。
     sort：依專案、依人、依模型的排序（spend／count／name）。
     """
@@ -337,15 +336,6 @@ def summarize(
     rows = [r for r in period_rows if r.project == project] if project else period_rows
     s.total = sum(r.spend for r in rows)
     s.count = len(rows)
-
-    # 每日趨勢（沒有花費的日子補 0）
-    by_day: dict[date, float] = defaultdict(float)
-    for r in rows:
-        by_day[r.when.date()] += r.spend
-    d = start
-    while d <= end:
-        s.daily.append({"date": d.isoformat(), "spend": round(by_day.get(d, 0.0), 6)})
-        d += timedelta(days=1)
 
     # 依專案（含進行中但這段期間沒花費的專案）
     proj_spend: dict[str, float] = defaultdict(float)
