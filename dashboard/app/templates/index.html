@@ -4,21 +4,44 @@
 {% for note in backup_notices %}<p class="notice">備份：{{ note }}</p>{% endfor %}
 
 {# ---------------- 篩選列：一排，放在所有圖表上方 ---------------- #}
-<form method="get" action="/" class="filters" aria-label="期間">
-  {% for r in ranges %}
-    {% set on = (r.start == start and r.end == end) %}
-    <a class="pill {{ 'on' if on else '' }}" href="/?start={{ r.start.isoformat() }}&end={{ r.end.isoformat() }}">{{ r.label }}</a>
-  {% endfor %}
-  <span class="custom-range">
-    自訂
-    <input type="date" name="start" value="{{ start.isoformat() }}" aria-label="開始日期">
-    –
-    <input type="date" name="end" value="{{ end.isoformat() }}" aria-label="結束日期">
+<form method="get" action="/" class="filters" aria-label="期間與篩選">
+  <div class="filter-row">
+    {% for r in ranges %}
+      {% set on = (r.start == start and r.end == end) %}
+      <a class="pill {{ 'on' if on else '' }}" href="/?start={{ r.start.isoformat() }}&end={{ r.end.isoformat() }}{{ keep }}">{{ r.label }}<span class="pill-dates">{{ r.dates }}</span></a>
+    {% endfor %}
+    <span class="custom-range">
+      自訂
+      <input type="date" name="start" value="{{ start.isoformat() }}" aria-label="開始日期">
+      –
+      <input type="date" name="end" value="{{ end.isoformat() }}" aria-label="結束日期">
+    </span>
+  </div>
+  <div class="filter-row">
+    <label class="inline-field">專案
+      <select name="project" data-autosubmit>
+        <option value="">全部專案</option>
+        {% for name in (summary.project_options if summary else ([project] if project else [])) %}
+          <option value="{{ name }}" {{ 'selected' if name == project else '' }}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="inline-field">排序
+      <select name="sort" data-autosubmit>
+        {% for key, label in sorts.items() %}
+          <option value="{{ key }}" {{ 'selected' if key == sort else '' }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
     <button type="submit" class="secondary">查詢</button>
-  </span>
-  <span class="spacer"></span>
-  <a class="button secondary" href="/export.csv?start={{ start.isoformat() }}&end={{ end.isoformat() }}">匯出 Excel（CSV）</a>
+    <span class="spacer"></span>
+    <a class="button secondary" href="/export.csv?start={{ start.isoformat() }}&end={{ end.isoformat() }}{% if project %}&project={{ project | urlencode }}{% endif %}">匯出 Excel（CSV）{% if project %}：{{ project }}{% endif %}</a>
+  </div>
 </form>
+{% if project %}
+<p class="notice">目前只看「{{ project }}」：每日花費、依專案、依人、類別、模型都只算這個專案。頂端的本月總覽、「未分類」佔比、每人本月提醒仍是全公司的數字。
+  <a href="/?start={{ start.isoformat() }}&end={{ end.isoformat() }}{% if sort != 'spend' %}&sort={{ sort }}{% endif %}">看全部專案</a></p>
+{% endif %}
 
 {# ---------------- 本月總覽：一個頭條數字 + 三張統計卡 ---------------- #}
 {% if overview %}
@@ -104,9 +127,8 @@
   <div class="card">
     <div class="card-head">
       <h2>依專案</h2>
-      <span class="card-sub">長條＝所選期間；量表＝專案累計 ÷ 提醒金額</span>
+      <span class="card-sub">長條＝佔所選期間花費的比例；量表＝專案累計 ÷ 提醒金額</span>
     </div>
-    {% set pmax = (summary.projects | map(attribute='spend') | max) if summary.projects else 0 %}
     <ul class="ranked">
     {% for p in summary.projects %}
       <li>
@@ -115,8 +137,8 @@
             {% if p.over %}<span class="flag">超過提醒金額</span>{% endif %}</span>
           <span class="rk-value">{{ p.spend | usd }}</span>
         </div>
-        <div class="rk-track"><div class="rk-fill" style="width: {{ (p.spend / pmax * 100) if pmax else 0 }}%"></div></div>
-        <div class="rk-meta"><span>{{ p.count }} 次</span><span>累計 {{ p.total | usd }}</span></div>
+        <div class="rk-track"><div class="rk-fill" style="width: {{ [p.share, 100] | min }}%"></div></div>
+        <div class="rk-meta"><span>佔 {{ p.share | share }}</span><span>{{ p.count }} 次</span><span>累計 {{ p.total | usd }}</span></div>
         {% if p.alert %}
           {% set ap = p.total / p.alert * 100 %}
           <div class="rk-meter">
@@ -124,14 +146,17 @@
             <div class="meter slim {{ 'over' if p.over else ('warn' if ap >= 80 else '') }}"><span style="width: {{ [ap, 100] | min }}%"></span></div>
           </div>
         {% endif %}
-        {% if p.detail %}
-        <details>
-          <summary>誰用了、用哪個模型</summary>
+        {% if p.people %}
+        <details {{ 'open' if project else '' }}>
+          <summary>各同仁用量（{{ p.people | length }} 人）</summary>
           <table class="inner">
-            <thead><tr><th>同仁</th><th>模型</th><th class="num">次數</th><th class="num">花費</th></tr></thead>
+            <thead><tr><th>同仁</th><th class="num">次數</th><th class="num">花費</th><th class="num">佔本專案</th></tr></thead>
             <tbody>
-            {% for d in p.detail %}
-              <tr><td>{{ d.person }}</td><td>{{ d.model }}</td><td class="num">{{ d.count }}</td><td class="num">{{ d.spend | usd }}</td></tr>
+            {% for d in p.people %}
+              <tr>
+                <td>{{ d.person }}<div class="cell-sub">{{ d.models }}</div></td>
+                <td class="num">{{ d.count }}</td><td class="num">{{ d.spend | usd }}</td><td class="num">{{ d.share | share }}</td>
+              </tr>
             {% endfor %}
             </tbody>
           </table>
@@ -148,9 +173,8 @@
   <div class="card">
     <div class="card-head">
       <h2>依人</h2>
-      <span class="card-sub">長條＝所選期間；量表＝本月 ÷ 每人提醒金額</span>
+      <span class="card-sub">長條＝佔所選期間{{ '這個專案' if project else '' }}花費的比例；量表＝本月（全部專案）÷ 每人提醒金額</span>
     </div>
-    {% set qmax = (summary.people | map(attribute='spend') | max) if summary.people else 0 %}
     <ul class="ranked">
     {% for p in summary.people %}
       <li>
@@ -158,14 +182,28 @@
           <span class="rk-name">{{ p.person }}{% if p.over %} <span class="flag">本月超過提醒</span>{% endif %}</span>
           <span class="rk-value">{{ p.spend | usd }}</span>
         </div>
-        <div class="rk-track"><div class="rk-fill" style="width: {{ (p.spend / qmax * 100) if qmax else 0 }}%"></div></div>
-        <div class="rk-meta"><span>{{ p.count }} 次</span></div>
+        <div class="rk-track"><div class="rk-fill" style="width: {{ [p.share, 100] | min }}%"></div></div>
+        <div class="rk-meta"><span>佔 {{ p.share | share }}</span><span>{{ p.count }} 次</span>
+          {% if not project %}<span>{{ p.projects | length }} 個專案</span>{% endif %}</div>
+        {% if not project and p.projects %}
+        <details>
+          <summary>各專案用量</summary>
+          <table class="inner">
+            <thead><tr><th>專案</th><th class="num">次數</th><th class="num">花費</th><th class="num">佔他的用量</th></tr></thead>
+            <tbody>
+            {% for d in p.projects %}
+              <tr><td>{{ d.project }}</td><td class="num">{{ d.count }}</td><td class="num">{{ d.spend | usd }}</td><td class="num">{{ d.share | share }}</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </details>
+        {% endif %}
         <div class="rk-meter">
           {% if p.pct is not none %}
-            <div class="meter-label"><span>本月 / 提醒金額</span><span>{{ p.month_spend | usd }} / {{ p.alert | usd }}（{{ p.pct | pct }}）</span></div>
+            <div class="meter-label"><span>本月（全部專案）/ 提醒金額</span><span>{{ p.month_spend | usd }} / {{ p.alert | usd }}（{{ p.pct | pct }}）</span></div>
             <div class="meter slim {{ 'over' if p.over else ('warn' if p.pct >= 80 else '') }}"><span style="width: {{ [p.pct, 100] | min }}%"></span></div>
           {% else %}
-            <div class="meter-label"><span>本月 {{ p.month_spend | usd }}</span><span class="muted">未設提醒金額</span></div>
+            <div class="meter-label"><span>本月（全部專案）{{ p.month_spend | usd }}</span><span class="muted">未設提醒金額</span></div>
           {% endif %}
         </div>
       </li>
@@ -203,8 +241,7 @@
 
   {# ---------------- 依模型 ---------------- #}
   <div class="card">
-    <div class="card-head"><h2>依模型</h2><span class="card-sub">所選期間</span></div>
-    {% set mmax = (summary.models | map(attribute='spend') | max) if summary.models else 0 %}
+    <div class="card-head"><h2>依模型</h2><span class="card-sub">長條＝佔所選期間花費的比例</span></div>
     <ul class="ranked">
     {% for m in summary.models %}
       <li>
@@ -212,8 +249,8 @@
           <span class="rk-name">{{ m.model }} <span class="status">{{ m.category }}</span></span>
           <span class="rk-value">{{ m.spend | usd }}</span>
         </div>
-        <div class="rk-track"><div class="rk-fill" style="width: {{ (m.spend / mmax * 100) if mmax else 0 }}%"></div></div>
-        <div class="rk-meta"><span>{{ m.count }} 次</span></div>
+        <div class="rk-track"><div class="rk-fill" style="width: {{ [m.share, 100] | min }}%"></div></div>
+        <div class="rk-meta"><span>佔 {{ m.share | share }}</span><span>{{ m.count }} 次</span></div>
       </li>
     {% else %}
       <li class="empty">這段期間沒有花費紀錄。</li>
@@ -226,4 +263,5 @@
 
 {% block scripts %}
 {% if summary %}<script src="/static/charts.js?v=3" defer></script>{% endif %}
+<script src="/static/filters.js?v=1" defer></script>
 {% endblock %}

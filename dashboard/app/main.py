@@ -12,6 +12,7 @@ import secrets
 import time
 from datetime import date, timedelta
 from pathlib import Path
+from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
@@ -53,8 +54,16 @@ def pct(value) -> str:
     return "—" if value is None else f"{value:,.0f}%"
 
 
+def share(value) -> str:
+    """佔比：很小但不是 0 的寫「<1%」，不要顯示成 0%。"""
+    if value is None:
+        return "—"
+    return "<1%" if 0 < value < 1 else f"{value:,.0f}%"
+
+
 templates.env.filters["usd"] = usd
 templates.env.filters["pct"] = pct
+templates.env.filters["share"] = share
 
 
 @app.on_event("startup")
@@ -176,25 +185,54 @@ def quick_ranges() -> list[dict]:
     today = data.today_local()
     this_start = today.replace(day=1)
     last_end = this_start - timedelta(days=1)
-    return [
+    ranges = [
         {"label": "本月", "start": this_start, "end": today},
         {"label": "上月", "start": last_end.replace(day=1), "end": last_end},
         {"label": "近 7 天", "start": today - timedelta(days=6), "end": today},
         {"label": "近 30 天", "start": today - timedelta(days=29), "end": today},
         {"label": "今年", "start": today.replace(month=1, day=1), "end": today},
     ]
+    # 按鈕上直接寫日期，「本月」和「近 30 天」差在哪一看就知道
+    for r in ranges:
+        r["dates"] = f"{r['start'].month}/{r['start'].day}–{r['end'].month}/{r['end'].day}"
+    return ranges
+
+
+def parse_filters(project: str | None, sort: str | None) -> tuple[str | None, str]:
+    project = (project or "").strip()[:200] or None
+    sort = sort if sort in data.SORTS else data.DEFAULT_SORT
+    return project, sort
+
+
+def filter_query(project: str | None, sort: str) -> str:
+    """接在期間連結後面，切換期間時保留專案篩選與排序。"""
+    params = {}
+    if project:
+        params["project"] = project
+    if sort != data.DEFAULT_SORT:
+        params["sort"] = sort
+    return ("&" + urlencode(params)) if params else ""
 
 
 @app.get("/", response_class=HTMLResponse)
-def index(request: Request, start: str | None = None, end: str | None = None):
+def index(
+    request: Request,
+    start: str | None = None,
+    end: str | None = None,
+    project: str | None = None,
+    sort: str | None = None,
+):
     user = current_user(request)
     if not user:
         return to_login()
     s, e = parse_range(start, end)
+    project, sort = parse_filters(project, sort)
     error, summary, overview = None, None, None
     try:
         overview = data.month_overview(store.get_company_budget())
-        summary = data.summarize(s, e, store.get_project_alerts(), store.get_person_alert())
+        summary = data.summarize(
+            s, e, store.get_project_alerts(), store.get_person_alert(), project=project, sort=sort
+        )
     except data.DataError as exc:
         error = str(exc)
     except Exception:  # noqa: BLE001
@@ -207,6 +245,10 @@ def index(request: Request, start: str | None = None, end: str | None = None):
         start=s,
         end=e,
         ranges=quick_ranges(),
+        project=project,
+        sort=sort,
+        sorts=data.SORTS,
+        keep=filter_query(project, sort),
         summary=summary,
         overview=overview,
         error=error,
@@ -223,12 +265,15 @@ def _csv_safe(value):
 
 
 @app.get("/export.csv")
-def export_csv(request: Request, start: str | None = None, end: str | None = None):
+def export_csv(
+    request: Request, start: str | None = None, end: str | None = None, project: str | None = None
+):
     if not current_user(request):
         return to_login()
     s, e = parse_range(start, end)
+    project, _ = parse_filters(project, None)
     try:
-        rows = data.export_rows(s, e)
+        rows = data.export_rows(s, e, project)
     except data.DataError as exc:
         return PlainTextResponse(str(exc), status_code=503)
     buf = io.StringIO()
@@ -239,10 +284,14 @@ def export_csv(request: Request, start: str | None = None, end: str | None = Non
         writer.writerow({k: _csv_safe(v) for k, v in row.items()})
     body = "﻿" + buf.getvalue()  # 加 BOM，Excel 打開中文才不會亂碼
     filename = f"ai-hub-spend_{s.isoformat()}_{e.isoformat()}.csv"
+    disposition = f'attachment; filename="{filename}"'
+    if project:  # 中文檔名放 filename*（標頭本身只能用 ASCII）
+        utf8_name = f"ai-hub-spend_{project}_{s.isoformat()}_{e.isoformat()}.csv"
+        disposition += f"; filename*=UTF-8''{quote(utf8_name)}"
     return Response(
         content=body.encode("utf-8"),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": disposition},
     )
 
 

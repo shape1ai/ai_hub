@@ -231,6 +231,9 @@ class Summary:
     unclassified_text_share: float | None = None
     unclassified_total: float = 0.0
     notes: list = field(default_factory=list)
+    project: str | None = None  # 只看這個專案；None＝全部
+    sort: str = "spend"
+    project_options: list = field(default_factory=list)
 
 
 def project_status(name: str, active: set[str], closed: set[str]) -> str:
@@ -243,21 +246,57 @@ def project_status(name: str, active: set[str], closed: set[str]) -> str:
     return STATUS_DELETED
 
 
+SORTS = {"spend": "花費（高→低）", "count": "次數（多→少）", "name": "名稱"}
+DEFAULT_SORT = "spend"
+
+
+def _sort_key(sort: str, name_field: str):
+    if sort == "count":
+        return lambda x: (-x["count"], -x["spend"], x[name_field])
+    if sort == "name":
+        return lambda x: (x[name_field] == UNCLASSIFIED, x[name_field])
+    return lambda x: (-x["spend"], x[name_field])
+
+
+def _share(part: float, whole: float) -> float:
+    return (part / whole * 100) if whole else 0.0
+
+
 def summarize(
-    start: date, end: date, alerts: dict[str, float], person_alert: float | None
+    start: date,
+    end: date,
+    alerts: dict[str, float],
+    person_alert: float | None,
+    project: str | None = None,
+    sort: str = DEFAULT_SORT,
 ) -> Summary:
-    """alerts：各專案的「累計」提醒金額；person_alert：每人「每月」提醒金額。只標紅，不擋。"""
+    """alerts：各專案的「累計」提醒金額；person_alert：每人「每月」提醒金額。只標紅，不擋。
+
+    project：只看這個專案（None＝全部）。會影響每日花費、依專案、依人、類別、模型；
+    不影響頂端的本月總覽、「未分類」佔比、每人本月提醒（這些都是全公司／全部專案的數字）。
+    sort：依專案、依人、依模型的排序（spend／count／name）。
+    """
+    if sort not in SORTS:
+        sort = DEFAULT_SORT
     today = today_local()
     month_start = today.replace(day=1)
     # 一次讀進全部紀錄：專案提醒看「專案開始至今的累計」，每人提醒看「本月至今」，
     # 其他圖表只用所選期間。（同一對話的背景請求也因此能跨期間歸回專案。）
     all_rows = fetch_rows(HISTORY_START, max(end, today))
-    rows = [r for r in all_rows if start <= r.when.date() <= end]
+    period_rows = [r for r in all_rows if start <= r.when.date() <= end]
     active, closed, group_error = fetch_groups()
 
-    s = Summary(start=start, end=end)
+    s = Summary(start=start, end=end, project=project, sort=sort)
     if group_error:
         s.notes.append(group_error)
+
+    # 專案下拉選單：進行中的專案 + 這段期間有花費的專案（含結案、已刪除、未分類）
+    options = set(active) | {r.project for r in period_rows} | {UNCLASSIFIED}
+    if project:
+        options.add(project)
+    s.project_options = sorted(options, key=lambda n: (n == UNCLASSIFIED, n))
+
+    rows = [r for r in period_rows if r.project == project] if project else period_rows
     s.total = sum(r.spend for r in rows)
     s.count = len(rows)
 
@@ -273,62 +312,83 @@ def summarize(
     # 依專案（含進行中但這段期間沒花費的專案）
     proj_spend: dict[str, float] = defaultdict(float)
     proj_count: dict[str, int] = defaultdict(int)
-    proj_detail: dict[str, dict[tuple[str, str], list]] = defaultdict(lambda: defaultdict(lambda: [0.0, 0]))
+    proj_people: dict[str, dict[str, list]] = defaultdict(lambda: defaultdict(lambda: [0.0, 0, set()]))
     for r in rows:
         proj_spend[r.project] += r.spend
         proj_count[r.project] += 1
-        cell = proj_detail[r.project][(r.person, r.model)]
+        cell = proj_people[r.project][r.person]
         cell[0] += r.spend
         cell[1] += 1
+        cell[2].add(r.model)
     proj_total: dict[str, float] = defaultdict(float)
     for r in all_rows:
         proj_total[r.project] += r.spend
-    for name in active:
+    for name in ([project] if project else active):
         proj_spend.setdefault(name, 0.0)
-    for name, spend in sorted(proj_spend.items(), key=lambda kv: (-kv[1], kv[0])):
+    for name, spend in proj_spend.items():
         alert = alerts.get(name)
         total = proj_total.get(name, 0.0)
+        people = [
+            {
+                "person": p,
+                "spend": v[0],
+                "count": v[1],
+                "share": _share(v[0], spend),
+                "models": "、".join(sorted(v[2])),
+            }
+            for p, v in proj_people[name].items()
+        ]
+        people.sort(key=_sort_key(sort, "person"))
         s.projects.append(
             {
                 "name": name,
                 "status": project_status(name, active, closed),
                 "spend": spend,
+                "share": _share(spend, s.total),
                 "total": total,
                 "count": proj_count.get(name, 0),
                 "alert": alert,
                 "over": alert is not None and name != UNCLASSIFIED and total > alert,
-                "detail": [
-                    {"person": p, "model": m, "spend": v[0], "count": v[1]}
-                    for (p, m), v in sorted(
-                        proj_detail[name].items(), key=lambda kv: -kv[1][0]
-                    )
-                ],
+                "people": people,
             }
         )
+    s.projects.sort(key=_sort_key(sort, "name"))
 
-    # 依人（本月至今花費 ÷ 每人每月提醒金額；超過只標紅，不擋）
+    # 依人（每人本月提醒：本月至今、全部專案合計 ÷ 每人每月提醒金額；超過只標紅，不擋）
     person_spend: dict[str, float] = defaultdict(float)
     person_count: dict[str, int] = defaultdict(int)
+    person_projects: dict[str, dict[str, list]] = defaultdict(lambda: defaultdict(lambda: [0.0, 0]))
     person_month: dict[str, float] = defaultdict(float)
     for r in rows:
         person_spend[r.person] += r.spend
         person_count[r.person] += 1
+        cell = person_projects[r.person][r.project]
+        cell[0] += r.spend
+        cell[1] += 1
     for r in all_rows:
         if month_start <= r.when.date() <= today:
             person_month[r.person] += r.spend
-    for person, spend in sorted(person_spend.items(), key=lambda kv: (-kv[1], kv[0])):
+    for person, spend in person_spend.items():
         mtd = person_month.get(person, 0.0)
+        projects = [
+            {"project": p, "spend": v[0], "count": v[1], "share": _share(v[0], spend)}
+            for p, v in person_projects[person].items()
+        ]
+        projects.sort(key=_sort_key(sort, "project"))
         s.people.append(
             {
                 "person": person,
                 "spend": spend,
+                "share": _share(spend, s.total),
                 "count": person_count[person],
+                "projects": projects,
                 "alert": person_alert,
                 "month_spend": mtd,
                 "pct": (mtd / person_alert * 100) if person_alert else None,
                 "over": bool(person_alert) and mtd > person_alert,
             }
         )
+    s.people.sort(key=_sort_key(sort, "person"))
 
     # 依類別、依模型
     s.categories = {c: 0.0 for c in CATEGORIES}
@@ -340,16 +400,17 @@ def summarize(
         m[1] += 1
         m[2] = r.category
     s.models = [
-        {"model": k, "spend": v[0], "count": v[1], "category": v[2]}
-        for k, v in sorted(model_spend.items(), key=lambda kv: -kv[1][0])
+        {"model": k, "spend": v[0], "share": _share(v[0], s.total), "count": v[1], "category": v[2]}
+        for k, v in model_spend.items()
     ]
+    s.models.sort(key=_sort_key(sort, "model"))
 
-    # 「內部／未分類」佔比：只看文字（圖片／影片本來就可能記不到專案）
-    text_total = sum(r.spend for r in rows if r.category == "文字")
+    # 「內部／未分類」佔比：全公司、只看文字（圖片／影片本來就可能記不到專案）
+    text_total = sum(r.spend for r in period_rows if r.category == "文字")
     text_unclassified = sum(
-        r.spend for r in rows if r.category == "文字" and r.project == UNCLASSIFIED
+        r.spend for r in period_rows if r.category == "文字" and r.project == UNCLASSIFIED
     )
-    s.unclassified_total = sum(r.spend for r in rows if r.project == UNCLASSIFIED)
+    s.unclassified_total = sum(r.spend for r in period_rows if r.project == UNCLASSIFIED)
     s.unclassified_text_share = (text_unclassified / text_total * 100) if text_total else None
     return s
 
@@ -376,9 +437,11 @@ def month_overview(company_budget: float | None) -> dict:
     }
 
 
-def export_rows(start: date, end: date) -> list[dict]:
-    """CSV 用：依「日期 × 專案 × 同仁 × 模型」彙總。"""
+def export_rows(start: date, end: date, project: str | None = None) -> list[dict]:
+    """CSV 用：依「日期 × 專案 × 同仁 × 模型」彙總。project：只匯出這個專案。"""
     rows = fetch_rows(start, end)
+    if project:
+        rows = [r for r in rows if r.project == project]
     active, closed, _ = fetch_groups()
     agg: dict[tuple, list] = defaultdict(lambda: [0.0, 0])
     for r in rows:

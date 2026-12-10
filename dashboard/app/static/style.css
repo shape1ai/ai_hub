@@ -108,7 +108,12 @@ h2 { font-size: 16px; font-weight: 650; margin: 0; }
 .grid2 > .card { margin-bottom: 0; }
 
 /* ---------- 篩選列 ---------- */
-.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 8px 0 18px; }
+.filters { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 18px; }
+.filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.pill-dates { font-size: 12px; opacity: .7; font-weight: 400; font-variant-numeric: tabular-nums; }
+.inline-field { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 14px; }
+.inline-field select { max-width: 220px; }
+.cell-sub { color: var(--muted); font-size: 11px; }
 .pill {
   display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px;
   background: var(--surface); color: var(--ink-2); font-size: 14px; box-shadow: inset 0 0 0 1px var(--border);
