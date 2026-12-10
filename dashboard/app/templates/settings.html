@@ -18,6 +18,16 @@
 </section>
 
 <section class="card">
+  <h2>不列在「依人」的帳號</h2>
+  <p class="hint">系統、測試、示範用的帳號（例如管理者帳號、示範帳號、add-model.ps1 的測試帳號、找不到使用者的「（未知）」）不顯示在「依人」與各專案的同仁明細；它們的花費<strong>仍算進</strong>所有合計與匯出檔。一行一個 email。</p>
+  <form method="post" action="/settings/hidden">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <textarea name="hidden_people" rows="5" cols="40" aria-label="不列出的帳號，一行一個">{{ hidden_people }}</textarea>
+    <div><button type="submit">儲存</button></div>
+  </form>
+</section>
+
+<section class="card">
   <h2>專案提醒金額（累計）</h2>
   <p class="hint">專案從開始到現在的累計花費（所有同仁合計）超過這個金額，總覽會把該專案標紅（只提醒，不會擋）。留空＝不標紅。專案清單來自 Open WebUI 的群組。</p>
   {% if group_error %}<p class="notice">{{ group_error }}</p>{% endif %}

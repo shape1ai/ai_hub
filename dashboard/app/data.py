@@ -26,6 +26,9 @@ TAG_PREFIX = "project:"
 CLOSED_PREFIX = "[結案]"
 NON_PROJECT_PREFIX = "[非專案]"
 UNKNOWN_PERSON = "（未知）"
+DELETED_LABEL = "已刪除的專案"  # 已刪除專案不列名稱；花費要加總的地方（分段長條）併成這一段灰色
+# 「依人」預設不列的帳號（管理者可在設定頁改；花費仍算進合計）
+HIDDEN_PEOPLE_DEFAULT = ("model-test@ai-hub.local", UNKNOWN_PERSON)
 MEDIA_MATCH_SECONDS = 120  # 沒標籤的圖片／影片，找同一人前後 2 分鐘內有專案標籤的請求
 HISTORY_START = date(2026, 1, 1)  # 平台啟用前沒有資料；專案累計從這天算起
 
@@ -306,12 +309,15 @@ def summarize(
     person_alert: float | None,
     project: str | None = None,
     sort: str = DEFAULT_SORT,
+    hidden_people: frozenset[str] | set[str] = frozenset(HIDDEN_PEOPLE_DEFAULT),
 ) -> Summary:
     """alerts：各專案的「累計」提醒金額；person_alert：每人「每月」提醒金額。只標紅，不擋。
 
     project：只看這個專案（None＝全部）。會影響依專案、依人、類別、模型；
     不影響頂端的本月總覽、「未分類」佔比、每人本月提醒（這些都是全公司／全部專案的數字）。
     sort：依專案、依人、依模型的排序（spend／count／name）。
+    hidden_people：不列在「依人」與專案各同仁明細的帳號（系統、示範帳號）；花費仍算進所有合計。
+    已刪除的專案（Open WebUI 沒有這個群組）不列在「依專案」與專案選單；依人的各專案長條併成灰色「已刪除的專案」。
     """
     if sort not in SORTS:
         sort = DEFAULT_SORT
@@ -327,8 +333,14 @@ def summarize(
     if group_error:
         s.notes.append(group_error)
 
-    # 專案下拉選單：進行中的專案 + 這段期間有花費的專案（含結案、已刪除、未分類）
-    options = set(active) | {r.project for r in period_rows} | {UNCLASSIFIED}
+    def is_deleted(name: str) -> bool:
+        # 讀不到群組時不藏任何專案；網址直接指定的已刪除專案照樣顯示
+        return (not group_error and name != project
+                and project_status(name, active, closed) == STATUS_DELETED)
+
+    # 專案下拉選單：進行中的專案 + 這段期間有花費的專案（含結案、未分類；不含已刪除）
+    options = {n for n in set(active) | {r.project for r in period_rows} if not is_deleted(n)}
+    options.add(UNCLASSIFIED)
     if project:
         options.add(project)
     s.project_options = sorted(options, key=lambda n: (n == UNCLASSIFIED, n))
@@ -354,6 +366,8 @@ def summarize(
     for name in ([project] if project else active):
         proj_spend.setdefault(name, 0.0)
     for name, spend in proj_spend.items():
+        if is_deleted(name):
+            continue
         alert = alerts.get(name)
         total = proj_total.get(name, 0.0)
         people = [
@@ -365,6 +379,7 @@ def summarize(
                 "models": "、".join(sorted(v[2])),
             }
             for p, v in proj_people[name].items()
+            if p not in hidden_people
         ]
         segments = _person_segments(people, spend)
         people.sort(key=_sort_key(sort, "person"))
@@ -390,9 +405,11 @@ def summarize(
     person_projects: dict[str, dict[str, list]] = defaultdict(lambda: defaultdict(lambda: [0.0, 0]))
     person_month: dict[str, float] = defaultdict(float)
     for r in rows:
+        if r.person in hidden_people:
+            continue
         person_spend[r.person] += r.spend
         person_count[r.person] += 1
-        cell = person_projects[r.person][r.project]
+        cell = person_projects[r.person][DELETED_LABEL if is_deleted(r.project) else r.project]
         cell[0] += r.spend
         cell[1] += 1
     for r in all_rows:
@@ -404,6 +421,11 @@ def summarize(
             {"project": p, "spend": v[0], "count": v[1], "share": _share(v[0], spend)}
             for p, v in person_projects[person].items()
         ]
+        # 各專案分段長條：這個人花最多的專案第一色（橘），依序往下；明細表用同一個色塊
+        segments = _project_segments({d["project"]: d["spend"] for d in projects}, spend)
+        slot_of = {g["label"]: g["slot"] for g in segments}
+        for d in projects:
+            d["slot"] = slot_of.get(d["project"], 0)
         projects.sort(key=_sort_key(sort, "project"))
         s.people.append(
             {
@@ -412,6 +434,7 @@ def summarize(
                 "share": _share(spend, s.total),
                 "count": person_count[person],
                 "projects": projects,
+                "segments": segments,
                 "alert": person_alert,
                 "month_spend": mtd,
                 "pct": (mtd / person_alert * 100) if person_alert else None,
@@ -458,9 +481,10 @@ def month_overview(company_budget: float | None) -> dict:
     change = ((mtd - last_same) / last_same * 100) if last_same else None
 
     # 預算進度條：本月至今依專案分段。長條全長＝公司每月預算；超過預算時全長改成本月花費。
+    is_deleted = _deleted_checker()
     by_project: dict[str, float] = defaultdict(float)
     for r in fetch_rows(this_start, today):
-        by_project[r.project] += r.spend
+        by_project[DELETED_LABEL if is_deleted(r.project) else r.project] += r.spend
     scale = max(company_budget or 0.0, mtd) or 1.0
     segments = _project_segments(by_project, mtd, scale)
     return {
@@ -477,27 +501,40 @@ def month_overview(company_budget: float | None) -> dict:
     }
 
 
-def _project_segments(by_project: dict[str, float], mtd: float, scale: float) -> list:
-    """頭條預算進度條的分段：每個專案一段，依本月花費由大到小給顏色 --p1～--p8。
+def _project_segments(by_project: dict[str, float], whole: float, scale: float | None = None) -> list:
+    """專案分段長條（頭條預算進度條、依人的各專案長條）：每個專案一段，
+    依花費由大到小給顏色 --p1～--p8（第一名橘色，見 static/style.css）。
 
-    超過 8 個專案時前 7 個上色、其餘併成灰色「其他 N 個專案」。
-    width＝佔長條全長（預算）的 %；share＝佔本月花費的 %。
+    超過 8 個專案時前 7 個上色、其餘併成灰色「其他 N 個專案」；「已刪除的專案」固定灰色放最後。
+    share＝佔 whole 的 %；width＝佔長條全長 scale 的 %（scale 省略＝whole）。
     """
-    ranked = sorted(((n, v) for n, v in by_project.items() if v > 0), key=lambda kv: (-kv[1], kv[0]))
+    scale = scale or whole
+
+    def seg(slot, label, short, v):
+        return {"slot": slot, "label": label, "short": short, "spend": v,
+                "share": _share(v, whole), "width": _share(v, scale)}
+
+    ranked = sorted(
+        ((n, v) for n, v in by_project.items() if v > 0 and n != DELETED_LABEL),
+        key=lambda kv: (-kv[1], kv[0]),
+    )
     named = ranked if len(ranked) <= SEGMENT_SLOTS else ranked[: SEGMENT_SLOTS - 1]
-    segments = [
-        {"slot": i, "label": n, "short": n, "spend": v,
-         "share": _share(v, mtd), "width": _share(v, scale)}
-        for i, (n, v) in enumerate(named, start=1)
-    ]
+    segments = [seg(i, n, n, v) for i, (n, v) in enumerate(named, start=1)]
     rest = ranked[len(named):]
     if rest:
         v = sum(x[1] for x in rest)
-        segments.append(
-            {"slot": 0, "label": "、".join(x[0] for x in rest), "short": f"其他 {len(rest)} 個專案",
-             "spend": v, "share": _share(v, mtd), "width": _share(v, scale)}
-        )
+        segments.append(seg(0, "、".join(x[0] for x in rest), f"其他 {len(rest)} 個專案", v))
+    if by_project.get(DELETED_LABEL, 0) > 0:
+        segments.append(seg(0, DELETED_LABEL, DELETED_LABEL, by_project[DELETED_LABEL]))
     return segments
+
+
+def _deleted_checker():
+    """回傳判斷「已刪除專案」的函式。讀不到群組時一律當成沒刪除（避免全部被藏起來）。"""
+    active, closed, group_error = fetch_groups()
+    if group_error:
+        return lambda name: False
+    return lambda name: project_status(name, active, closed) == STATUS_DELETED
 
 
 def export_rows(start: date, end: date, project: str | None = None) -> list[dict]:

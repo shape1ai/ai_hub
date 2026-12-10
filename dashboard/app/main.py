@@ -230,7 +230,8 @@ def index(
     try:
         overview = data.month_overview(store.get_company_budget())
         summary = data.summarize(
-            s, e, store.get_project_alerts(), store.get_person_alert(), project=project, sort=sort
+            s, e, store.get_project_alerts(), store.get_person_alert(), project=project, sort=sort,
+            hidden_people=frozenset(store.get_hidden_people()),
         )
     except data.DataError as exc:
         error = str(exc)
@@ -338,6 +339,7 @@ def _settings_context(request: Request, user: dict, message=None, error=None) ->
         "user": user,
         "company_budget": store.get_company_budget(),
         "person_alert": store.get_person_alert(),
+        "hidden_people": "\n".join(store.get_hidden_people()),
         "projects": [{"name": p, "alert": alerts.get(p),
                       "status": data.project_status(p, active, closed)} for p in projects],
         "users": store.list_users(),
@@ -394,6 +396,17 @@ def save_budget(
     store.set_setting("company_monthly_budget", "" if company is None else str(company))
     store.set_setting("person_monthly_alert", "" if person is None else str(person))
     return render(request, "settings.html", **_settings_context(request, user, message="金額已儲存。"))
+
+
+@app.post("/settings/hidden", response_class=HTMLResponse)
+def save_hidden(request: Request, hidden_people: str = Form(""), csrf: str = Form("")):
+    user, redirect = _require_admin(request)
+    if redirect:
+        return redirect
+    if not csrf_ok(request, csrf):
+        return render(request, "settings.html", **_settings_context(request, user, error="頁面已過期，請重新整理後再試。"))
+    store.set_hidden_people(hidden_people.replace(",", "\n").splitlines())
+    return render(request, "settings.html", **_settings_context(request, user, message="不列出的帳號已儲存。"))
 
 
 @app.post("/settings/alerts", response_class=HTMLResponse)

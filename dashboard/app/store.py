@@ -10,6 +10,8 @@ import secrets
 import sqlite3
 from contextlib import closing
 
+from . import data
+
 DATA_DIR = os.environ.get("DASHBOARD_DATA_DIR", "/data")
 DB_PATH = os.path.join(DATA_DIR, "dashboard.sqlite")
 
@@ -185,3 +187,20 @@ def save_project_alerts(alerts: dict[str, float | None]) -> None:
                     "ON CONFLICT(project) DO UPDATE SET amount = excluded.amount",
                     (project, amount),
                 )
+
+
+def get_hidden_people() -> list[str]:
+    """「依人」不列的帳號（一行一個）。從沒設定過時用 data.HIDDEN_PEOPLE_DEFAULT。"""
+    raw = get_setting("hidden_people")
+    if raw is None:
+        return list(data.HIDDEN_PEOPLE_DEFAULT)
+    return [line.strip() for line in raw.splitlines() if line.strip()]
+
+
+def set_hidden_people(people: list[str]) -> None:
+    seen = []
+    for p in people:
+        p = p.strip()
+        if p and p not in seen:
+            seen.append(p)
+    set_setting("hidden_people", "\n".join(seen))

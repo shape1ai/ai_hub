@@ -39,7 +39,7 @@
   </div>
 </form>
 {% if project %}
-<p class="notice">目前只看「{{ project }}」：依專案、依人、依模型、文字／圖片／影片都只算這個專案。頂端的本月總覽、「未分類」佔比、每人本月提醒仍是全公司的數字。
+<p class="notice">目前只看「{{ project }}」：依專案、依人、依模型、文字／圖片／影片都只算這個專案。頂端的本月總覽、「未分類」佔比、「本月超過提醒」標示仍是全公司的數字。
   <a href="/?start={{ start.isoformat() }}&end={{ end.isoformat() }}{% if sort != 'spend' %}&sort={{ sort }}{% endif %}">看全部專案</a></p>
 {% endif %}
 
@@ -102,45 +102,57 @@
 
 <p class="period-total">所選期間（{{ start.month }}/{{ start.day }}–{{ end.month }}/{{ end.day }}{% if project %}，{{ project }}{% endif %}）合計 <strong>{{ summary.total | usd }}</strong> · {{ summary.count }} 次</p>
 
+{# 小圓環：一個百分比（佔所選期間花費）。中間寫數字，顏色用中性墨色，不跟分段長條的類別色混淆 #}
+{% macro ring(pct, label) %}
+<svg class="ring" viewBox="0 0 36 36" role="img" aria-label="{{ label }} {{ pct | share }}"><title>{{ label }} {{ pct | share }}</title>
+  <circle class="ring-track" cx="18" cy="18" r="15.9155"></circle>
+  {% if pct > 0 %}<circle class="ring-arc" cx="18" cy="18" r="15.9155" stroke-dasharray="{{ [[pct, 1.5] | max, 100] | min }} 100" transform="rotate(-90 18 18)"></circle>{% endif %}
+  <text class="ring-text" x="18" y="18">{{ pct | share }}</text>
+</svg>
+{% endmacro %}
+
 <section class="grid2">
   {# ---------------- 依專案 ---------------- #}
   <div class="card">
     <div class="card-head">
       <h2>依專案</h2>
-      <span class="card-sub">長條＝這個專案裡各同仁各佔多少；量表＝專案累計 ÷ 提醒金額</span>
+      <span class="card-sub">長條＝這個專案裡各同仁各佔多少{% if not project %}；圓環＝佔所選期間全部花費{% endif %}</span>
     </div>
     <ul class="ranked">
     {% for p in summary.projects %}
-      <li>
-        <div class="rk-head">
-          <span class="rk-name">{{ p.name }} <span class="status s-{{ p.status }}">{{ p.status }}</span>
+      <li class="rk-row">
+        <div class="rk-main">
+          <span class="rk-name">{{ p.name }}{% if p.status == '結案' %} <span class="status">結案</span>{% endif %}
             {% if p.over %}<span class="flag">超過提醒金額</span>{% endif %}</span>
-          <span class="rk-value">{{ p.spend | usd }}</span>
+          {% if p.segments %}
+            <div class="pstack" role="img" aria-label="{{ p.name }}各同仁佔比：{% for g in p.segments %}{{ g.short }} {{ g.share | share }}{{ '、' if not loop.last }}{% endfor %}">
+              {% for g in p.segments %}
+                <span class="pseg c{{ g.slot }}" style="flex: {{ g.share }} 1 0" title="{{ g.label }}：{{ g.spend | usd }}（{{ g.share | share }}）"></span>
+              {% endfor %}
+            </div>
+            <ul class="plegend">
+              {% for g in p.segments %}
+                <li title="{{ g.label }}"><span class="key c{{ g.slot }}"></span>{{ g.short }} <strong>{{ g.share | share }}</strong></li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <div class="pstack empty-bar"></div>
+          {% endif %}
+          {% if p.alert %}
+            {% set ap = p.total / p.alert * 100 %}
+            <div class="rk-meter">
+              <div class="meter-label"><span>累計 / 提醒金額</span><span>{{ p.total | usd }} / {{ p.alert | usd }}（{{ ap | pct }}）</span></div>
+              <div class="meter slim {{ 'over' if p.over else ('warn' if ap >= 80 else '') }}"><span style="width: {{ [ap, 100] | min }}%"></span></div>
+            </div>
+          {% endif %}
         </div>
-        {% if p.segments %}
-          <div class="pstack" role="img" aria-label="{{ p.name }}各同仁佔比：{% for g in p.segments %}{{ g.short }} {{ g.share | share }}{{ '、' if not loop.last }}{% endfor %}">
-            {% for g in p.segments %}
-              <span class="pseg c{{ g.slot }}" style="flex: {{ g.share }} 1 0" title="{{ g.label }}：{{ g.spend | usd }}（{{ g.share | share }}）"></span>
-            {% endfor %}
-          </div>
-          <ul class="plegend">
-            {% for g in p.segments %}
-              <li title="{{ g.label }}"><span class="key c{{ g.slot }}"></span>{{ g.short }} <strong>{{ g.share | share }}</strong></li>
-            {% endfor %}
-          </ul>
-        {% else %}
-          <div class="pstack empty-bar"></div>
-        {% endif %}
-        <div class="rk-meta">{% if not project %}<span>佔全部 {{ p.share | share }}</span>{% endif %}<span>{{ p.count }} 次</span><span>累計 {{ p.total | usd }}</span></div>
-        {% if p.alert %}
-          {% set ap = p.total / p.alert * 100 %}
-          <div class="rk-meter">
-            <div class="meter-label"><span>累計 / 提醒金額</span><span>{{ p.total | usd }} / {{ p.alert | usd }}（{{ ap | pct }}）</span></div>
-            <div class="meter slim {{ 'over' if p.over else ('warn' if ap >= 80 else '') }}"><span style="width: {{ [ap, 100] | min }}%"></span></div>
-          </div>
-        {% endif %}
+        <div class="rk-side">
+          <span class="rk-value">{{ p.spend | usd }}</span>
+          {% if not project %}{{ ring(p.share, p.name ~ ' 佔所選期間全部花費') }}{% endif %}
+          <span class="rk-side-meta">{{ p.count }} 次<br>累計 {{ p.total | usd }}</span>
+        </div>
         {% if p.people %}
-        <details {{ 'open' if project else '' }}>
+        <details class="rk-more" {{ 'open' if project else '' }}>
           <summary>各同仁用量（{{ p.people | length }} 人）</summary>
           <table class="inner">
             <thead><tr><th>同仁</th><th class="num">次數</th><th class="num">花費</th><th class="num">佔本專案</th></tr></thead>
@@ -166,39 +178,44 @@
   <div class="card">
     <div class="card-head">
       <h2>依人</h2>
-      <span class="card-sub">長條＝佔所選期間{{ '這個專案' if project else '' }}花費的比例；量表＝本月（全部專案）÷ 每人提醒金額</span>
+      <span class="card-sub">{% if not project %}長條＝他在各專案各花多少；{% endif %}圓環＝佔所選期間{{ '這個專案' if project else '全部' }}花費</span>
     </div>
     <ul class="ranked">
     {% for p in summary.people %}
-      <li>
-        <div class="rk-head">
-          <span class="rk-name">{{ p.person }}{% if p.over %} <span class="flag">本月超過提醒</span>{% endif %}</span>
-          <span class="rk-value">{{ p.spend | usd }}</span>
+      <li class="rk-row">
+        <div class="rk-main">
+          <span class="rk-name">{{ p.person }}{% if p.over %} <span class="flag" title="本月（全部專案）{{ p.month_spend | usd }}，每人每月提醒 {{ p.alert | usd }}">本月超過提醒</span>{% endif %}</span>
+          {% if not project and p.segments %}
+            <div class="pstack" role="img" aria-label="{{ p.person }}各專案佔比：{% for g in p.segments %}{{ g.short }} {{ g.share | share }}{{ '、' if not loop.last }}{% endfor %}">
+              {% for g in p.segments %}
+                <span class="pseg c{{ g.slot }}" style="flex: {{ g.share }} 1 0" title="{{ g.label }}：{{ g.spend | usd }}（{{ g.share | share }}）"></span>
+              {% endfor %}
+            </div>
+            <ul class="plegend">
+              {% for g in p.segments %}
+                <li title="{{ g.label }}"><span class="key c{{ g.slot }}"></span>{{ g.short }} <strong>{{ g.share | share }}</strong></li>
+              {% endfor %}
+            </ul>
+          {% endif %}
         </div>
-        <div class="rk-track"><div class="rk-fill" style="width: {{ [p.share, 100] | min }}%"></div></div>
-        <div class="rk-meta"><span>佔 {{ p.share | share }}</span><span>{{ p.count }} 次</span>
-          {% if not project %}<span>{{ p.projects | length }} 個專案</span>{% endif %}</div>
+        <div class="rk-side">
+          <span class="rk-value">{{ p.spend | usd }}</span>
+          {{ ring(p.share, p.person ~ ' 佔所選期間' ~ ('這個專案' if project else '全部') ~ '花費') }}
+          <span class="rk-side-meta">{{ p.count }} 次</span>
+        </div>
         {% if not project and p.projects %}
-        <details>
-          <summary>各專案用量</summary>
+        <details class="rk-more">
+          <summary>各專案用量（{{ p.projects | length }} 個）</summary>
           <table class="inner">
             <thead><tr><th>專案</th><th class="num">次數</th><th class="num">花費</th><th class="num">佔他的用量</th></tr></thead>
             <tbody>
             {% for d in p.projects %}
-              <tr><td>{{ d.project }}</td><td class="num">{{ d.count }}</td><td class="num">{{ d.spend | usd }}</td><td class="num">{{ d.share | share }}</td></tr>
+              <tr><td><span class="key c{{ d.slot }}"></span> {{ d.project }}</td><td class="num">{{ d.count }}</td><td class="num">{{ d.spend | usd }}</td><td class="num">{{ d.share | share }}</td></tr>
             {% endfor %}
             </tbody>
           </table>
         </details>
         {% endif %}
-        <div class="rk-meter">
-          {% if p.pct is not none %}
-            <div class="meter-label"><span>本月（全部專案）/ 提醒金額</span><span>{{ p.month_spend | usd }} / {{ p.alert | usd }}（{{ p.pct | pct }}）</span></div>
-            <div class="meter slim {{ 'over' if p.over else ('warn' if p.pct >= 80 else '') }}"><span style="width: {{ [p.pct, 100] | min }}%"></span></div>
-          {% else %}
-            <div class="meter-label"><span>本月（全部專案）{{ p.month_spend | usd }}</span><span class="muted">未設提醒金額</span></div>
-          {% endif %}
-        </div>
       </li>
     {% else %}
       <li class="empty">這段期間沒有花費紀錄。</li>
