@@ -466,6 +466,13 @@ def month_overview(company_budget: float | None) -> dict:
     last_same = sum_spend(last_start, last_start.replace(day=same_day))
     last_full = sum_spend(last_start, last_end)
     change = ((mtd - last_same) / last_same * 100) if last_same else None
+
+    # 預算進度條：本月至今依專案分段。長條全長＝公司每月預算；超過預算時全長改成本月花費。
+    by_project: dict[str, float] = defaultdict(float)
+    for r in fetch_rows(this_start, today):
+        by_project[r.project] += r.spend
+    scale = max(company_budget or 0.0, mtd) or 1.0
+    segments = _project_segments(by_project, mtd, scale)
     return {
         "month_label": f"{today.year} 年 {today.month} 月",
         "mtd": mtd,
@@ -474,7 +481,33 @@ def month_overview(company_budget: float | None) -> dict:
         "change_pct": change,
         "budget": company_budget,
         "budget_pct": (mtd / company_budget * 100) if company_budget else None,
+        "segments": segments,
+        "remaining": max((company_budget or 0.0) - mtd, 0.0),
+        "remaining_width": _share(max((company_budget or 0.0) - mtd, 0.0), scale),
     }
+
+
+def _project_segments(by_project: dict[str, float], mtd: float, scale: float) -> list:
+    """頭條預算進度條的分段：每個專案一段，依本月花費由大到小給顏色 --p1～--p8。
+
+    超過 8 個專案時前 7 個上色、其餘併成灰色「其他 N 個專案」。
+    width＝佔長條全長（預算）的 %；share＝佔本月花費的 %。
+    """
+    ranked = sorted(((n, v) for n, v in by_project.items() if v > 0), key=lambda kv: (-kv[1], kv[0]))
+    named = ranked if len(ranked) <= SEGMENT_SLOTS else ranked[: SEGMENT_SLOTS - 1]
+    segments = [
+        {"slot": i, "label": n, "short": n, "spend": v,
+         "share": _share(v, mtd), "width": _share(v, scale)}
+        for i, (n, v) in enumerate(named, start=1)
+    ]
+    rest = ranked[len(named):]
+    if rest:
+        v = sum(x[1] for x in rest)
+        segments.append(
+            {"slot": 0, "label": "、".join(x[0] for x in rest), "short": f"其他 {len(rest)} 個專案",
+             "spend": v, "share": _share(v, mtd), "width": _share(v, scale)}
+        )
+    return segments
 
 
 def export_rows(start: date, end: date, project: str | None = None) -> list[dict]:

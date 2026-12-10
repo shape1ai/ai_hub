@@ -43,35 +43,54 @@
   <a href="/?start={{ start.isoformat() }}&end={{ end.isoformat() }}{% if sort != 'spend' %}&sort={{ sort }}{% endif %}">看全部專案</a></p>
 {% endif %}
 
-{# ---------------- 本月總覽：一個頭條數字 + 三張統計卡 ---------------- #}
+{# ---------------- 本月總覽：頭條數字＋預算進度條（依專案分段）+ 兩張統計卡 ---------------- #}
 {% if overview %}
 <section class="overview">
   <div class="card hero">
-    <div class="label">{{ overview.month_label }}至今花費</div>
-    <div class="hero-value">{{ overview.mtd | usd }}</div>
-    <div class="delta">
-      上月同期 {{ overview.last_same | usd }}
-      {% if overview.change_pct is not none %}
-        · <span class="arrow">{{ '▲' if overview.change_pct > 0 else ('▼' if overview.change_pct < 0 else '＝') }}</span>
-        {{ (overview.change_pct | abs) | pct }}
-      {% endif %}
+    <div class="hero-top">
+      <div>
+        <div class="label">{{ overview.month_label }}至今花費（全公司）</div>
+        <div class="hero-value">{{ overview.mtd | usd }}</div>
+        <div class="delta">
+          上月同期 {{ overview.last_same | usd }}
+          {% if overview.change_pct is not none %}
+            · <span class="arrow">{{ '▲' if overview.change_pct > 0 else ('▼' if overview.change_pct < 0 else '＝') }}</span>
+            {{ (overview.change_pct | abs) | pct }}
+          {% endif %}
+        </div>
+      </div>
+      <div class="budget-figure">
+        {% if overview.budget %}
+          {% set bp = overview.budget_pct %}
+          <div class="label">佔公司每月上限</div>
+          <div class="stat-value">{{ bp | share }}</div>
+          <div class="sub">{{ overview.mtd | usd }} / {{ overview.budget | usd }}
+            {% if bp >= 100 %}<span class="flag">已超過</span>{% elif bp >= 80 %}<span class="flag warn">接近上限</span>{% else %}· 還剩 {{ overview.remaining | usd }}{% endif %}
+          </div>
+        {% else %}
+          <div class="label">公司每月上限</div>
+          <div class="sub">{% if user.role == 'admin' %}<a href="/settings">到設定頁填寫</a>，就會顯示進度條{% else %}尚未設定{% endif %}</div>
+        {% endif %}
+      </div>
     </div>
-  </div>
-
-  <div class="card">
-    <div class="label">佔公司每月預算</div>
     {% if overview.budget %}
-      {% set bp = overview.budget_pct %}
-      <div class="stat-value">{{ bp | pct }}</div>
-      <div class="sub">{{ overview.mtd | usd }} / {{ overview.budget | usd }}
-        {% if bp >= 100 %}<span class="flag">已超過</span>{% elif bp >= 80 %}<span class="flag warn">接近上限</span>{% endif %}
+      <div class="budget-bar {{ 'over' if overview.budget_pct >= 100 else '' }}" role="img"
+           aria-label="本月花費 {{ overview.mtd | usd }}，佔每月上限 {{ overview.budget | usd }} 的 {{ overview.budget_pct | share }}。{% for g in overview.segments %}{{ g.short }} {{ g.spend | usd }}{{ '、' if not loop.last }}{% endfor %}">
+        {% for g in overview.segments %}
+          <span class="bseg c{{ g.slot }}" style="flex: 0 0 {{ g.width }}%" title="{{ g.label }}：{{ g.spend | usd }}（佔本月 {{ g.share | share }}）"></span>
+        {% endfor %}
+        {% if overview.remaining_width > 0 %}<span class="bseg rest" style="flex: 1 1 0" title="還剩 {{ overview.remaining | usd }}"></span>{% endif %}
       </div>
-      <div class="meter {{ 'over' if bp >= 100 else ('warn' if bp >= 80 else '') }}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ [bp, 100] | min | round(0) }}" aria-label="佔公司每月預算">
-        <span style="width: {{ [bp, 100] | min }}%"></span>
-      </div>
-    {% else %}
-      <div class="stat-value">—</div>
-      <div class="sub">{% if user.role == 'admin' %}<a href="/settings">到設定頁填寫</a>{% else %}尚未設定{% endif %}</div>
+      <div class="budget-scale"><span>$0</span>
+        {% if overview.budget_pct >= 100 %}<span>本月 {{ overview.mtd | usd }}（已超過上限 {{ overview.budget | usd }}）</span>
+        {% else %}<span>上限 {{ overview.budget | usd }}</span>{% endif %}</div>
+    {% endif %}
+    {% if overview.segments %}
+      <ul class="plegend">
+        {% for g in overview.segments %}
+          <li title="{{ g.label }}"><span class="key c{{ g.slot }}"></span>{{ g.short }} <strong>{{ g.spend | usd }}</strong><span class="muted">（{{ g.share | share }}）</span></li>
+        {% endfor %}
+      </ul>
     {% endif %}
   </div>
 

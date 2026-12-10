@@ -133,7 +133,21 @@ h2 { font-size: 16px; font-weight: 650; margin: 0; }
 .filters .spacer { flex: 1; }
 
 /* ---------- 頭條數字與統計卡 ---------- */
-.overview { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.overview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.overview > .hero { grid-column: 1 / -1; }
+.hero-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px 32px; flex-wrap: wrap; }
+.budget-figure { text-align: right; }
+/* 預算進度條：全長＝公司每月上限，已用部分依專案分段（顏色同 --p1～--p8），剩下的是淡色底 */
+.budget-bar { display: flex; gap: 2px; height: 16px; margin-top: 16px; }
+.budget-bar .bseg { min-width: 0; }
+.budget-bar .bseg:first-child { border-radius: 4px 0 0 4px; }
+.budget-bar .bseg:last-child { border-radius: 0 4px 4px 0; }
+.budget-bar .bseg:only-child { border-radius: 4px; }
+.budget-bar .bseg.rest { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--grid); }
+.budget-bar.over { outline: 2px solid var(--critical); outline-offset: 2px; border-radius: 4px; }
+.budget-scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.hero .plegend { margin-top: 10px; }
+.hero .plegend .muted { font-size: 12px; }
 .overview > .card { margin-bottom: 0; }
 .label { color: var(--ink-2); font-size: 13px; }
 .hero-value { font-size: 52px; font-weight: 650; line-height: 1.1; letter-spacing: -0.02em; margin: 6px 0 4px; }
