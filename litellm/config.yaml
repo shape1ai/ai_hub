@@ -152,6 +152,19 @@ model_list:
     model_info:
       mode: image_generation
 
+  # ---------------- 向量模型（知識庫搜尋用，2026-12-10 加入） ----------------
+  # Open WebUI 把知識庫、上傳文件切段後轉成向量，提問時用它找相關段落。
+  # 設定在 Open WebUI 管理者面板 → 設定 → 文件（嵌入模型引擎 OpenAI、模型 text-embedding-3-small）。
+  # 價格 $0.02 / 每 100 萬 tokens（2026-12-10 官方價目表）。換模型後知識庫要重新建立索引。
+  # 這個名稱也會出現在 Open WebUI 的模型清單，已在管理者面板 → 模型 停用（不是聊天模型）。
+  - model_name: text-embedding-3-small
+    litellm_params:
+      model: openai/text-embedding-3-small
+      api_key: os.environ/OPENAI_API_KEY
+    model_info:
+      mode: embedding
+      input_cost_per_token: 0.00000002
+
   # ---------------- 影片（選配，預設關閉） ----------------
   # 要開放 Veo 時，把下面幾行前面的「# 」拿掉，重啟 litellm，
   # 再到 Open WebUI 管理者面板設定影片生成。
