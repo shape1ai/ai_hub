@@ -262,6 +262,44 @@ def _share(part: float, whole: float) -> float:
     return (part / whole * 100) if whole else 0.0
 
 
+SEGMENT_SLOTS = 8  # 依專案的分段長條最多 8 種顏色（static/style.css 的 --p1～--p8）
+
+
+def short_person(person: str) -> str:
+    return person.split("@", 1)[0] if "@" in person else person
+
+
+def _person_segments(people: list, project_spend: float) -> list:
+    """依專案的分段長條：專案裡每位同仁一段，依花費由大到小。
+
+    顏色依「這個專案裡、這段期間」花費名次固定給（不受排序選項、專案篩選影響）；
+    超過 8 人時前 7 人各一色，其餘合成灰色「其他 N 人」（不產生第 9 種顏色）。
+    同時把顏色編號寫回 people 的 slot，明細表用同一個色塊。
+    """
+    ranked = sorted((p for p in people if p["spend"] > 0), key=lambda p: (-p["spend"], p["person"]))
+    named = ranked if len(ranked) <= SEGMENT_SLOTS else ranked[: SEGMENT_SLOTS - 1]
+    segments = []
+    for i, p in enumerate(named, start=1):
+        p["slot"] = i
+        segments.append(
+            {"slot": i, "label": p["person"], "short": short_person(p["person"]),
+             "spend": p["spend"], "share": _share(p["spend"], project_spend)}
+        )
+    rest = ranked[len(named):]
+    if rest:
+        rest_spend = sum(p["spend"] for p in rest)
+        for p in rest:
+            p["slot"] = 0
+        segments.append(
+            {"slot": 0, "label": "、".join(p["person"] for p in rest),
+             "short": f"其他 {len(rest)} 人", "spend": rest_spend,
+             "share": _share(rest_spend, project_spend)}
+        )
+    for p in people:
+        p.setdefault("slot", 0)
+    return segments
+
+
 def summarize(
     start: date,
     end: date,
@@ -338,6 +376,7 @@ def summarize(
             }
             for p, v in proj_people[name].items()
         ]
+        segments = _person_segments(people, spend)
         people.sort(key=_sort_key(sort, "person"))
         s.projects.append(
             {
@@ -350,6 +389,7 @@ def summarize(
                 "alert": alert,
                 "over": alert is not None and name != UNCLASSIFIED and total > alert,
                 "people": people,
+                "segments": segments,
             }
         )
     s.projects.sort(key=_sort_key(sort, "name"))

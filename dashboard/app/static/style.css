@@ -21,6 +21,10 @@
   --series-2: #2a78d6;      /* 圖片 */
   --series-3: #eda100;      /* 影片 */
   --on-series-3: #0b0b0b;   /* 黃色上的字 */
+  /* 依專案的分段長條：各同仁的顏色（dataviz 預設 8 色，固定順序；已用驗證器檢查本頁亮／暗底色） */
+  --p1: #257de0; --p2: #f47230; --p3: #00b894; --p4: #f2a600;
+  --p5: #ee7fac; --p6: #008a17; --p7: #6a4ce2; --p8: #ec4647;
+  --p-other: #b4b1a7;      /* 「其他 N 人」 */
   --warn: #fab219;
   --critical: #d03b3b;
   --critical-soft: #fbe9e7;
@@ -46,6 +50,8 @@
     --series-2: #3987e5;
     --series-3: #b88c00;
     --on-series-3: #0b0b0b;
+    --p1: #338ced; --p2: #e76624; --p3: #00a888; --p4: #d28e05;
+    --p5: #e24d8b; --p6: #0aac23; --p7: #9887ef; --p8: #eb6263; --p-other: #5c5a53;
     --critical-soft: #3d2220;
     --good-ink: #0ca30c;
     --shadow: none;
@@ -58,6 +64,8 @@
   --accent: #b5573a; --accent-ink: #e39a7c; --accent-soft: #4a2e24; --series-1: #b5573a;
   --series-2: #3987e5; --series-3: #b88c00; --on-series-3: #0b0b0b; --critical-soft: #3d2220;
   --good-ink: #0ca30c; --shadow: none;
+  --p1: #338ced; --p2: #e76624; --p3: #00a888; --p4: #d28e05;
+  --p5: #e24d8b; --p6: #0aac23; --p7: #9887ef; --p8: #eb6263; --p-other: #5c5a53;
 }
 
 * { box-sizing: border-box; }
@@ -258,3 +266,19 @@ code { background: var(--surface-2); padding: 1px 6px; border-radius: 6px; }
 @media (max-width: 480px) {
   .overview { grid-template-columns: 1fr; }
 }
+
+/* ---------- 依專案：各同仁分段長條（整個專案＝100%） ---------- */
+.pstack { display: flex; gap: 2px; height: 8px; margin-top: 8px; }
+.pstack .pseg { min-width: 2px; }
+.pstack .pseg:first-child { border-radius: 999px 0 0 999px; }
+.pstack .pseg:last-child { border-radius: 0 999px 999px 0; }
+.pstack .pseg:only-child { border-radius: 999px; }
+.pstack.empty-bar { background: var(--surface-2); border-radius: 999px; }
+.plegend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 6px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--ink-2); }
+.plegend li { display: inline-flex; align-items: center; gap: 5px; }
+.plegend strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.key { width: 10px; height: 10px; border-radius: 3px; display: inline-block; vertical-align: -1px; }
+.c1 { background: var(--p1); } .c2 { background: var(--p2); } .c3 { background: var(--p3); } .c4 { background: var(--p4); }
+.c5 { background: var(--p5); } .c6 { background: var(--p6); } .c7 { background: var(--p7); } .c8 { background: var(--p8); }
+.c0 { background: var(--p-other); }
+@media (forced-colors: active) { .pstack .pseg, .key { forced-color-adjust: none; } }

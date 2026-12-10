@@ -189,10 +189,9 @@ def quick_ranges() -> list[dict]:
         {"label": "本月", "start": this_start, "end": today},
         {"label": "上月", "start": last_end.replace(day=1), "end": last_end},
         {"label": "近 7 天", "start": today - timedelta(days=6), "end": today},
-        {"label": "近 30 天", "start": today - timedelta(days=29), "end": today},
         {"label": "今年", "start": today.replace(month=1, day=1), "end": today},
     ]
-    # 按鈕上直接寫日期，「本月」和「近 30 天」差在哪一看就知道
+    # 按鈕上直接寫日期（「近 30 天」2026-12-10 依管理者要求拿掉，和「本月」容易搞混）
     for r in ranges:
         r["dates"] = f"{r['start'].month}/{r['start'].day}–{r['end'].month}/{r['end'].day}"
     return ranges

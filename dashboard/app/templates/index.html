@@ -127,7 +127,7 @@
   <div class="card">
     <div class="card-head">
       <h2>依專案</h2>
-      <span class="card-sub">長條＝佔所選期間花費的比例；量表＝專案累計 ÷ 提醒金額</span>
+      <span class="card-sub">長條＝這個專案裡各同仁各佔多少；量表＝專案累計 ÷ 提醒金額</span>
     </div>
     <ul class="ranked">
     {% for p in summary.projects %}
@@ -137,8 +137,21 @@
             {% if p.over %}<span class="flag">超過提醒金額</span>{% endif %}</span>
           <span class="rk-value">{{ p.spend | usd }}</span>
         </div>
-        <div class="rk-track"><div class="rk-fill" style="width: {{ [p.share, 100] | min }}%"></div></div>
-        <div class="rk-meta"><span>佔 {{ p.share | share }}</span><span>{{ p.count }} 次</span><span>累計 {{ p.total | usd }}</span></div>
+        {% if p.segments %}
+          <div class="pstack" role="img" aria-label="{{ p.name }}各同仁佔比：{% for g in p.segments %}{{ g.short }} {{ g.share | share }}{{ '、' if not loop.last }}{% endfor %}">
+            {% for g in p.segments %}
+              <span class="pseg c{{ g.slot }}" style="flex: {{ g.share }} 1 0" title="{{ g.label }}：{{ g.spend | usd }}（{{ g.share | share }}）"></span>
+            {% endfor %}
+          </div>
+          <ul class="plegend">
+            {% for g in p.segments %}
+              <li title="{{ g.label }}"><span class="key c{{ g.slot }}"></span>{{ g.short }} <strong>{{ g.share | share }}</strong></li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <div class="pstack empty-bar"></div>
+        {% endif %}
+        <div class="rk-meta">{% if not project %}<span>佔全部 {{ p.share | share }}</span>{% endif %}<span>{{ p.count }} 次</span><span>累計 {{ p.total | usd }}</span></div>
         {% if p.alert %}
           {% set ap = p.total / p.alert * 100 %}
           <div class="rk-meter">
@@ -154,7 +167,7 @@
             <tbody>
             {% for d in p.people %}
               <tr>
-                <td>{{ d.person }}<div class="cell-sub">{{ d.models }}</div></td>
+                <td><span class="key c{{ d.slot }}"></span> {{ d.person }}<div class="cell-sub">{{ d.models }}</div></td>
                 <td class="num">{{ d.count }}</td><td class="num">{{ d.spend | usd }}</td><td class="num">{{ d.share | share }}</td>
               </tr>
             {% endfor %}
