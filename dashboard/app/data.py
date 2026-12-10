@@ -421,7 +421,7 @@ def summarize(
             {"project": p, "spend": v[0], "count": v[1], "share": _share(v[0], spend)}
             for p, v in person_projects[person].items()
         ]
-        # 各專案分段長條：這個人花最多的專案第一色（橘），依序往下；明細表用同一個色塊
+        # 各專案分段長條：這個人花最多的專案第一色（依人卡片＝陶土色），依序往下；明細表用同一個色塊
         segments = _project_segments({d["project"]: d["spend"] for d in projects}, spend)
         slot_of = {g["label"]: g["slot"] for g in segments}
         for d in projects:
@@ -503,7 +503,7 @@ def month_overview(company_budget: float | None) -> dict:
 
 def _project_segments(by_project: dict[str, float], whole: float, scale: float | None = None) -> list:
     """專案分段長條（頭條預算進度條、依人的各專案長條）：每個專案一段，
-    依花費由大到小給顏色 --p1～--p8（第一名橘色，見 static/style.css）。
+    依花費由大到小給顏色編號 1～8（頂端用 --p 藍色優先、依人卡片用 --q 陶土色優先，見 static/style.css）。
 
     超過 8 個專案時前 7 個上色、其餘併成灰色「其他 N 個專案」；「已刪除的專案」固定灰色放最後。
     share＝佔 whole 的 %；width＝佔長條全長 scale 的 %（scale 省略＝whole）。

@@ -21,11 +21,14 @@
   --series-2: #2a78d6;      /* 圖片 */
   --series-3: #eda100;      /* 影片 */
   --on-series-3: #0b0b0b;   /* 黃色上的字 */
-  /* 分段長條（依專案＝各同仁、依人＝各專案、頂端＝各專案）：dataviz 8 色，固定順序、第一名橘色；
-     2026-12-10 換成橘、藍、綠、黃、粉…後重跑驗證器，亮／暗底色都通過 */
-  --p1: #f47230; --p2: #257de0; --p3: #00b894; --p4: #f2a600;
+  /* 分段長條（依專案＝各同仁、頂端＝各專案）：dataviz 預設 8 色，固定順序、第一名藍色；已用驗證器檢查本頁亮／暗底色 */
+  --p1: #257de0; --p2: #f47230; --p3: #00b894; --p4: #f2a600;
   --p5: #ee7fac; --p6: #008a17; --p7: #6a4ce2; --p8: #ec4647;
   --p-other: #b4b1a7;      /* 「其他 N 人」 */
+  /* 依人的各專案長條（管理者指定第一名用陶土色＝原本依人長條的顏色），其餘同 --p2 起的順序；
+     2026-12-10 驗證器：相鄰色亮／暗都通過；陶土色與第 8 色紅只有一人剛好用 8 個專案時才會同時出現 */
+  --q1: #c96442; --q2: #257de0; --q3: #00b894; --q4: #f2a600;
+  --q5: #ee7fac; --q6: #008a17; --q7: #6a4ce2; --q8: #ec4647;
   --warn: #fab219;
   --critical: #d03b3b;
   --critical-soft: #fbe9e7;
@@ -51,8 +54,10 @@
     --series-2: #3987e5;
     --series-3: #b88c00;
     --on-series-3: #0b0b0b;
-    --p1: #e76624; --p2: #338ced; --p3: #00a888; --p4: #d28e05;
+    --p1: #338ced; --p2: #e76624; --p3: #00a888; --p4: #d28e05;
     --p5: #e24d8b; --p6: #0aac23; --p7: #9887ef; --p8: #eb6263; --p-other: #5c5a53;
+    --q1: #b5573a; --q2: #338ced; --q3: #00a888; --q4: #d28e05;
+    --q5: #e24d8b; --q6: #0aac23; --q7: #9887ef; --q8: #eb6263;
     --critical-soft: #3d2220;
     --good-ink: #0ca30c;
     --shadow: none;
@@ -65,8 +70,10 @@
   --accent: #b5573a; --accent-ink: #e39a7c; --accent-soft: #4a2e24; --series-1: #b5573a;
   --series-2: #3987e5; --series-3: #b88c00; --on-series-3: #0b0b0b; --critical-soft: #3d2220;
   --good-ink: #0ca30c; --shadow: none;
-  --p1: #e76624; --p2: #338ced; --p3: #00a888; --p4: #d28e05;
+  --p1: #338ced; --p2: #e76624; --p3: #00a888; --p4: #d28e05;
   --p5: #e24d8b; --p6: #0aac23; --p7: #9887ef; --p8: #eb6263; --p-other: #5c5a53;
+  --q1: #b5573a; --q2: #338ced; --q3: #00a888; --q4: #d28e05;
+  --q5: #e24d8b; --q6: #0aac23; --q7: #9887ef; --q8: #eb6263;
 }
 
 * { box-sizing: border-box; }
@@ -303,7 +310,6 @@ code { background: var(--surface-2); padding: 1px 6px; border-radius: 6px; }
 .rk-row > .rk-main { min-width: 0; }
 .rk-row > .rk-more { grid-column: 1 / -1; }
 .rk-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 64px; }
-.rk-side-meta { color: var(--muted); font-size: 12px; text-align: right; line-height: 1.4; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* 小圓環（佔所選期間花費）：中性墨色，不用類別色，避免看成某個專案／同仁 */
 .ring { width: 52px; height: 52px; display: block; }
 .ring circle { fill: none; stroke-width: 4.5; }
@@ -312,3 +318,7 @@ code { background: var(--surface-2); padding: 1px 6px; border-radius: 6px; }
 .ring-text { fill: var(--ink); font-size: 8.5px; font-weight: 600; text-anchor: middle; dominant-baseline: central; font-variant-numeric: tabular-nums; }
 @media (forced-colors: active) { .ring-arc { stroke: CanvasText; } .ring-track { stroke: GrayText; } .ring-text { fill: CanvasText; } }
 textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink); width: min(100%, 420px); margin-bottom: 8px; }
+/* 依人卡片用自己的分段色（第一名陶土色）；依專案、頂端維持 --p1 起的藍色優先 */
+.by-person .c1 { background: var(--q1); } .by-person .c2 { background: var(--q2); } .by-person .c3 { background: var(--q3); } .by-person .c4 { background: var(--q4); }
+.by-person .c5 { background: var(--q5); } .by-person .c6 { background: var(--q6); } .by-person .c7 { background: var(--q7); } .by-person .c8 { background: var(--q8); }
+.rk-value .rk-count { color: var(--muted); font-size: 12px; font-weight: 400; margin-right: 6px; }

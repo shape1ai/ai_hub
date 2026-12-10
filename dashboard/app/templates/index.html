@@ -147,13 +147,12 @@
           {% endif %}
         </div>
         <div class="rk-side">
-          <span class="rk-value">{{ p.spend | usd }}</span>
+          <span class="rk-value"><span class="rk-count">{{ p.count }} 次</span>{{ p.spend | usd }}</span>
           {% if not project %}{{ ring(p.share, p.name ~ ' 佔所選期間全部花費') }}{% endif %}
-          <span class="rk-side-meta">{{ p.count }} 次<br>累計 {{ p.total | usd }}</span>
         </div>
         {% if p.people %}
         <details class="rk-more" {{ 'open' if project else '' }}>
-          <summary>各同仁用量（{{ p.people | length }} 人）</summary>
+          <summary>細部</summary>
           <table class="inner">
             <thead><tr><th>同仁</th><th class="num">次數</th><th class="num">花費</th><th class="num">佔本專案</th></tr></thead>
             <tbody>
@@ -174,8 +173,8 @@
     </ul>
   </div>
 
-  {# ---------------- 依人 ---------------- #}
-  <div class="card">
+  {# ---------------- 依人（.by-person：分段色用 --q，第一名陶土色） ---------------- #}
+  <div class="card by-person">
     <div class="card-head">
       <h2>依人</h2>
       <span class="card-sub">{% if not project %}長條＝他在各專案各花多少；{% endif %}圓環＝佔所選期間{{ '這個專案' if project else '全部' }}花費</span>
@@ -199,13 +198,12 @@
           {% endif %}
         </div>
         <div class="rk-side">
-          <span class="rk-value">{{ p.spend | usd }}</span>
+          <span class="rk-value"><span class="rk-count">{{ p.count }} 次</span>{{ p.spend | usd }}</span>
           {{ ring(p.share, p.person ~ ' 佔所選期間' ~ ('這個專案' if project else '全部') ~ '花費') }}
-          <span class="rk-side-meta">{{ p.count }} 次</span>
         </div>
         {% if not project and p.projects %}
         <details class="rk-more">
-          <summary>各專案用量（{{ p.projects | length }} 個）</summary>
+          <summary>細部</summary>
           <table class="inner">
             <thead><tr><th>專案</th><th class="num">次數</th><th class="num">花費</th><th class="num">佔他的用量</th></tr></thead>
             <tbody>
