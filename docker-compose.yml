@@ -108,6 +108,11 @@ services:
       # 把登入者身分（email）轉送給 LiteLLM 記帳；同仁無法自行修改
       ENABLE_FORWARD_USER_INFO_HEADERS: "true"
 
+      # 改圖修正（2026-12-11）：Open WebUI 只對名稱以 gpt-image 開頭的模型不送 response_format，
+      # 但我們的生圖選項是中文別名（自動、直式…），改圖時就會送出，OpenAI 回「Unknown parameter」。
+      # 我們的生圖模型都是 gpt-image 系列（不收這個參數），所以除了舊的 dall-e 一律不送。
+      IMAGE_URL_RESPONSE_MODELS_REGEX_PATTERN: "^(?!dall-e)"
+
       # 帳號：新帳號需管理者核准；密碼至少 8 碼、含 1 個數字與 1 個小寫英文字母
       ENABLE_SIGNUP: "true"
       DEFAULT_USER_ROLE: pending
