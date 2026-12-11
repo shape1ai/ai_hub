@@ -125,11 +125,12 @@ async def main():
     if action == "add":
         params = {"reasoning_effort": effort} if effort and effort != "default" else {}
         meta = {"description": desc}
-        # Attach the AI Hub file tool (scripts/install-tool.ps1) when it is installed; keep tools already on the model
+        # Attach the AI Hub tools (scripts/install-tool.ps1) that are installed; keep tools already on the model
         existing = await Models.get_model_by_id(name)
         tool_ids = list(((existing.meta.model_dump() if existing else {}) or {}).get("toolIds") or [])
-        if await Tools.get_tool_by_id("aihub_file_output") and "aihub_file_output" not in tool_ids:
-            tool_ids.append("aihub_file_output")
+        for tool_id in ("aihub_file_output", "aihub_project_knowledge"):
+            if await Tools.get_tool_by_id(tool_id) and tool_id not in tool_ids:
+                tool_ids.append(tool_id)
         if tool_ids:
             meta["toolIds"] = tool_ids
         form = ModelForm(id=name, base_model_id=None, name=display, meta=meta, params=params,

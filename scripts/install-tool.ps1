@@ -1,25 +1,29 @@
 ﻿<#
 .SYNOPSIS
-  安裝或更新 AI Hub 的「產生檔案（TXT／Markdown）」工具，並掛到所有啟用中的聊天模型。
-  也可以用 -Remove 移除（同時從模型上拿掉）。
+  安裝或更新 AI Hub 的工具，並掛到所有啟用中的聊天模型。也可以用 -Remove 移除（同時從模型上拿掉）。
+    -Tool file_output（預設）：產生檔案（TXT／Markdown／Word／Excel）
+    -Tool project_knowledge：加入專案知識庫
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\scripts\install-tool.ps1
+  powershell -ExecutionPolicy Bypass -File .\scripts\install-tool.ps1 -Tool project_knowledge
   powershell -ExecutionPolicy Bypass -File .\scripts\install-tool.ps1 -Remove
 
 .NOTES
-  工具原始碼：openwebui\tools\file_output.py。改了原始碼後再執行一次本腳本即可更新，不用重啟。
+  工具原始碼：openwebui\tools\<工具名>.py。改了原始碼後再執行一次本腳本即可更新，不用重啟。
   做的事和管理者在「工作區 → 工具」貼上程式碼一樣，另外：
     - 開放給所有同仁使用（只能用，不能看或改程式碼）
     - 掛到每個啟用中的聊天模型，同仁不用自己打開
 #>
 param(
+    [ValidateSet('file_output', 'project_knowledge')]
+    [string]$Tool = 'file_output',
     [switch]$Remove
 )
 . "$PSScriptRoot\_common.ps1"
 
-$ToolId = 'aihub_file_output'
-$Source = Join-Path $Root 'openwebui\tools\file_output.py'
+$ToolId = "aihub_$Tool"
+$Source = Join-Path $Root "openwebui\tools\$Tool.py"
 if (-not (Test-Path $Source)) { throw "找不到工具原始碼：$Source" }
 
 $py = @'

@@ -1,7 +1,7 @@
 """
 title: 專案選單（AI Hub 記帳）
 author: ai-hub
-version: 2.3.0
+version: 2.4.0
 description: 自動判斷每筆請求屬於哪個專案（對話所在的專案資料夾 → 手動選擇 → 唯一參與的專案 → 內部／未分類），貼上專案標籤給 LiteLLM 記帳，並在回覆上方顯示「記帳專案」。專案資料夾自動掛上同名的專案知識庫。專案 = Open WebUI 群組。
 """
 
@@ -31,6 +31,8 @@ description: 自動判斷每筆請求屬於哪個專案（對話所在的專案�
 # 同名專案資料夾（資料夾設定 → 知識庫）。每個資料夾只自動掛一次，同仁自己拿掉就不會再掛回去。
 # 掛上後 AI 會在需要時自己查這個知識庫，同仁不用打 #。另外每筆請求只要判斷出專案、且該專案有
 # 知識庫，就在系統提示加一句「需要客戶偏好、品牌規範、過往決策時先查知識庫」（不強制每次都查）。
+# 2.4.0 起只認管理者建立的知識庫（同仁有建知識庫權限後，自己建的同名知識庫不會被自動掛上），
+# 提示也告訴 AI：同仁要求時可用「加入專案知識庫」工具新增內容，內容衝突時以日期較新的為準。
 #
 # 人的身分不靠這個外掛：Open WebUI 後端會自動把登入者 email 放在
 # X-OpenWebUI-User-Email 標頭送給 LiteLLM。就算這個外掛故障或被停用，
@@ -113,8 +115,12 @@ def all_project_memberships() -> dict:
 
 
 def project_knowledge_bases() -> dict:
-    """{專案名稱: (知識庫 id, 知識庫名稱)}，只認名稱是「專案名｜專案知識庫」的知識庫。"""
-    rows = _query("SELECT id, name FROM knowledge WHERE name LIKE :pat", {"pat": "%" + KB_SUFFIX})
+    """{專案名稱: (知識庫 id, 知識庫名稱)}，只認管理者建立、名稱是「專案名｜專案知識庫」的知識庫。"""
+    rows = _query(
+        'SELECT k.id, k.name FROM knowledge k JOIN "user" u ON u.id = k.user_id '
+        "WHERE k.name LIKE :pat AND u.role = 'admin' ORDER BY k.created_at DESC",
+        {"pat": "%" + KB_SUFFIX},
+    )
     result = {}
     for kid, name in rows:
         name = str(name or "").strip()
@@ -180,7 +186,9 @@ def add_knowledge_hint(body: dict, project: str, kb_name: str) -> None:
         f"這段對話屬於「{project}」專案。專案共用知識庫「{kb_name}」記錄了客戶偏好、品牌規範、"
         "已定案與被否決的方向、重要文字和過往提示詞。需要這些資訊（例如做新的提案、文案、視覺，"
         "或回答這個客戶過去怎麼做）時，先用知識庫搜尋工具查這個知識庫再回答，並遵守裡面的偏好與禁用事項；"
-        "標「待確認」的內容不要當成定案。一般問題不需要查。"
+        "標「待確認」的內容不要當成定案；同一件事有新舊不同說法時，以日期較新的為準。一般問題不需要查。"
+        "使用者要求把新的決定、偏好或定稿內容記到專案知識庫時，用「加入專案知識庫」工具"
+        "（add_to_project_knowledge）新增一筆；使用者沒有要求就不要寫入。"
     )
     messages = body.get("messages")
     if not isinstance(messages, list):
