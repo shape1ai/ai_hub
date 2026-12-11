@@ -20,10 +20,11 @@
 ## 記帳怎麼運作
 
 - **人**：Open WebUI 設 `ENABLE_FORWARD_USER_INFO_HEADERS=true`，後端自動送 `X-OpenWebUI-User-Email`；LiteLLM 用 `general_settings.user_header_mappings`（備援 `user_header_name`）把它當成 end user（customer）。同仁無法偽造，因為 LiteLLM 只接受主機內部連線。
-- **專案**：`openwebui/functions/project_selector.py`（Open WebUI 全域 Filter，2.1）。inlet 把 `body["tags"]` 覆寫成 `["project:<專案名>"]`（Open WebUI 0.13 會原樣轉給 LiteLLM，已實測），LiteLLM 存進 `LiteLLM_SpendLogs.request_tags`，並用 status 事件在回覆上方顯示「記帳專案」。
+- **專案**：`openwebui/functions/project_selector.py`（Open WebUI 全域 Filter，2.3）。inlet 把 `body["tags"]` 覆寫成 `["project:<專案名>"]`（Open WebUI 0.13 會原樣轉給 LiteLLM，已實測），LiteLLM 存進 `LiteLLM_SpendLogs.request_tags`，並用 status 事件在回覆上方顯示「記帳專案」。
   - 判斷順序：對話所在資料夾（含上層）名稱＝同仁所屬專案 → UserValve 手動選擇（選的專案已結案或已不是成員：不擋下，當成「自動」繼續判斷，status 加註說明；2.2.0 起）→ 只屬於一個專案 → `內部／未分類`。
   - 專案＝Open WebUI 群組；`[結案]` 開頭＝結案；`[非專案]` 開頭＝不是專案。外掛與 `dashboard/app/data.py` 用同一套規則，改要一起改。
   - 外掛在背景每 60 秒替每位專案成員建立同名根資料夾；只新增，不刪、不改名。背景工作在模組載入時啟動（inlet 也會補啟動），存在 `sys._aihub_project_folder_sync_task`，模組重新載入時先取消舊的，避免兩份同時跑建出重複資料夾。Open WebUI 重啟後要等第一則訊息載入外掛才開始。
+  - 專案知識庫（2.3.0，2026-12-11）：名稱是「專案名｜專案知識庫」的知識庫，背景同步時掛到成員的同名根資料夾（`folder.data.files` 加 `{type: collection, id, name}`，`folder.meta.aihub_project_kb` 記下已掛的 id，之後同仁拿掉就不再掛回去）。非成員的同名資料夾不掛。inlet 在判斷出專案且該專案有知識庫、而且不是背景工作（`metadata.task`）時，在 system 訊息加一句「需要客戶偏好等資訊時先用知識庫搜尋工具查；標待確認的不當定案；一般問題不查」。0.13 走 native 函式呼叫：資料夾知識庫不會直接塞進提示，而是 `metadata.folder_knowledge` → `get_attached_knowledge` 給模型 `query_knowledge_files` 等工具（只限掛上的知識庫）；沒掛時模型拿到的是 `query_knowledge_bases`（可查同仁有權限的所有知識庫）。已在容器內直接呼叫 inlet 驗證四種情況；尚未用真模型端到端測試。
   - Open WebUI 0.13 的 Groups API 是 async，下拉選單選項函式必須同步，所以群組查詢用 `open_webui.internal.db.SessionLocal` 直接查 `"group"` + `group_member`。升級 Open WebUI 後先確認這兩個表與 `Folders`/`Chats.get_chat_folder_id` 還在。
   - 外掛的安裝版本在 Open WebUI 資料庫裡；改了 repo 的檔案要再貼到管理者面板 → 函式（ID `project_selector`）。
 - **背景請求**（自動標題等）沒有專案標籤：LiteLLM 用 `extra_spend_tag_headers: [x-openwebui-chat-id]` 記下對話編號，儀表板用同一對話的專案補上。

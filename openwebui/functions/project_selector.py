@@ -1,8 +1,8 @@
 """
 title: 專案選單（AI Hub 記帳）
 author: ai-hub
-version: 2.2.0
-description: 自動判斷每筆請求屬於哪個專案（對話所在的專案資料夾 → 手動選擇 → 唯一參與的專案 → 內部／未分類），貼上專案標籤給 LiteLLM 記帳，並在回覆上方顯示「記帳專案」。專案 = Open WebUI 群組。
+version: 2.3.0
+description: 自動判斷每筆請求屬於哪個專案（對話所在的專案資料夾 → 手動選擇 → 唯一參與的專案 → 內部／未分類），貼上專案標籤給 LiteLLM 記帳，並在回覆上方顯示「記帳專案」。專案資料夾自動掛上同名的專案知識庫。專案 = Open WebUI 群組。
 """
 
 # =====================================================================
@@ -27,6 +27,11 @@ description: 自動判斷每筆請求屬於哪個專案（對話所在的專案�
 # 例外：Open WebUI 剛重啟、還沒有任何人發過訊息時，背景檢查要等第一則訊息才會開始。
 # 同仁只要在那個資料夾裡開新對話。
 #
+# 專案知識庫（2.3.0 起）：知識庫名稱是「專案名｜專案知識庫」時，背景檢查會把它掛到每位成員的
+# 同名專案資料夾（資料夾設定 → 知識庫）。每個資料夾只自動掛一次，同仁自己拿掉就不會再掛回去。
+# 掛上後 AI 會在需要時自己查這個知識庫，同仁不用打 #。另外每筆請求只要判斷出專案、且該專案有
+# 知識庫，就在系統提示加一句「需要客戶偏好、品牌規範、過往決策時先查知識庫」（不強制每次都查）。
+#
 # 人的身分不靠這個外掛：Open WebUI 後端會自動把登入者 email 放在
 # X-OpenWebUI-User-Email 標頭送給 LiteLLM。就算這個外掛故障或被停用，
 # 花費仍然會記到人，只是專案會變成未分類。
@@ -48,6 +53,8 @@ CLOSED_PREFIX = "[結案]"
 NON_PROJECT_PREFIX = "[非專案]"
 FOLDER_SYNC_SECONDS = 60
 MAX_FOLDER_DEPTH = 10
+KB_SUFFIX = "｜專案知識庫"
+KB_META_KEY = "aihub_project_kb"  # 資料夾 meta：已自動掛過的知識庫 id（同仁拿掉就不再掛回去）
 
 # 背景檢查的工作存在 sys 上（不是本模組），這樣管理者更新外掛、模組重新載入時，
 # 新版會先停掉舊版的背景檢查，不會兩份同時跑而建出重複資料夾。
@@ -105,11 +112,46 @@ def all_project_memberships() -> dict:
     return result
 
 
+def project_knowledge_bases() -> dict:
+    """{專案名稱: (知識庫 id, 知識庫名稱)}，只認名稱是「專案名｜專案知識庫」的知識庫。"""
+    rows = _query("SELECT id, name FROM knowledge WHERE name LIKE :pat", {"pat": "%" + KB_SUFFIX})
+    result = {}
+    for kid, name in rows:
+        name = str(name or "").strip()
+        project = name[: -len(KB_SUFFIX)].strip()
+        if project and _is_project_group(project):
+            result[project] = (str(kid), name)
+    return result
+
+
+async def attach_project_knowledge(folder, user_id: str, kb: tuple) -> None:
+    """把專案知識庫掛到專案資料夾；每個資料夾只自動掛一次。"""
+    from open_webui.models.folders import FolderUpdateForm, Folders
+
+    kid, kb_name = kb
+    meta = dict(folder.meta or {})
+    if meta.get(KB_META_KEY) == kid:
+        return  # 掛過了（同仁之後自己拿掉也尊重，不再掛回去）
+    files = list((folder.data or {}).get("files") or [])
+    if not any(isinstance(f, dict) and f.get("id") == kid for f in files):
+        files.append({"type": "collection", "id": kid, "name": kb_name})
+    meta[KB_META_KEY] = kid
+    await Folders.update_folder_by_id_and_user_id(
+        folder.id, user_id, FolderUpdateForm(data={"files": files}, meta=meta)
+    )
+    log.info("[專案選單] 已替使用者 %s 的「%s」資料夾掛上知識庫", user_id, folder.name)
+
+
 async def sync_project_folders() -> None:
-    """替每位專案成員建立同名的「專案資料夾」（只新增、不刪除、不改名）。"""
+    """替每位專案成員建立同名的「專案資料夾」（只新增、不刪除、不改名），並掛上專案知識庫。"""
     from open_webui.models.folders import FolderForm, Folders
 
     memberships = await asyncio.to_thread(all_project_memberships)
+    try:
+        knowledge = await asyncio.to_thread(project_knowledge_bases)
+    except Exception:
+        log.exception("[專案選單] 讀取專案知識庫失敗")
+        knowledge = {}
     for user_id, projects in memberships.items():
         try:
             existing = await Folders.get_folders_by_user_id(user_id)
@@ -119,8 +161,36 @@ async def sync_project_folders() -> None:
             for project in sorted(projects - root_names):
                 await Folders.insert_new_folder(user_id, FolderForm(name=project))
                 log.info("[專案選單] 已替使用者 %s 建立專案資料夾「%s」", user_id, project)
+            if not knowledge:
+                continue
+            if projects - root_names:
+                existing = await Folders.get_folders_by_user_id(user_id)
+            for folder in existing:
+                name = (folder.name or "").strip()
+                if getattr(folder, "parent_id", None) or name not in projects or name not in knowledge:
+                    continue
+                await attach_project_knowledge(folder, user_id, knowledge[name])
         except Exception:
             log.exception("[專案選單] 建立 %s 的專案資料夾失敗", user_id)
+
+
+def add_knowledge_hint(body: dict, project: str, kb_name: str) -> None:
+    """在系統提示加一句：這個專案有知識庫，需要時先查（不強制每次都查）。"""
+    hint = (
+        f"這段對話屬於「{project}」專案。專案共用知識庫「{kb_name}」記錄了客戶偏好、品牌規範、"
+        "已定案與被否決的方向、重要文字和過往提示詞。需要這些資訊（例如做新的提案、文案、視覺，"
+        "或回答這個客戶過去怎麼做）時，先用知識庫搜尋工具查這個知識庫再回答，並遵守裡面的偏好與禁用事項；"
+        "標「待確認」的內容不要當成定案。一般問題不需要查。"
+    )
+    messages = body.get("messages")
+    if not isinstance(messages, list):
+        return
+    if messages and messages[0].get("role") == "system" and isinstance(messages[0].get("content"), str):
+        if hint in messages[0]["content"]:
+            return
+        messages[0]["content"] = messages[0]["content"].rstrip() + "\n\n" + hint
+    else:
+        messages.insert(0, {"role": "system", "content": hint})
 
 
 async def _folder_sync_loop() -> None:
@@ -251,6 +321,15 @@ class Filter:
 
         # 一律覆寫，不接受使用者自己送來的標籤（避免記到別人的專案）
         body["tags"] = [TAG_PREFIX + project]
+
+        # 這個專案有知識庫：提醒 AI 需要時先查（背景工作如自動標題不加）
+        if project != UNCLASSIFIED and not metadata.get("task"):
+            try:
+                kb = (await asyncio.to_thread(project_knowledge_bases)).get(project)
+                if kb:
+                    add_knowledge_hint(body, project, kb[1])
+            except Exception:
+                log.exception("[專案選單] 加入知識庫提示失敗")
 
         if __event_emitter__:
             try:
