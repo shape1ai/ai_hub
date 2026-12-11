@@ -145,6 +145,12 @@ model_list:
   - model_name: 精修(依描述)$0.04-0.055
     litellm_params: *gpt_image_params
     model_info: *gpt_image_info
+  # 改圖專用（2026-12-11）：LiteLLM 改圖時會把模型名稱放進回應標頭 x-litellm-model-group，
+  # 標頭不能有中文，中文名稱改圖會在 OpenAI 已經出圖、已經收費之後才當掉。
+  # 所以改圖一律走這個英文名稱（Open WebUI 圖片設定的「edit」連線），上面五個中文名稱只負責生圖。
+  - model_name: gpt-image-edit
+    litellm_params: *gpt_image_params
+    model_info: *gpt_image_info
   - model_name: nano-banana
     litellm_params:
       model: gemini/gemini-3.1-flash-image
