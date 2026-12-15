@@ -41,24 +41,6 @@ model_list:
       search_context_cost_per_query: {search_context_size_low: 0.01, search_context_size_medium: 0.01, search_context_size_high: 0.01}
       supports_vision: true
 
-  # 中階：大部分工作夠用（$1 / $0.05 / $5）
-  - model_name: gpt-6.1-terra
-    litellm_params:
-      model: openai/responses/gpt-6.1-terra
-      api_key: os.environ/OPENAI_API_KEY
-      tools:
-        - type: web_search
-    model_info:
-      mode: responses
-      search_context_cost_per_query: {search_context_size_low: 0.01, search_context_size_medium: 0.01, search_context_size_high: 0.01}
-      input_cost_per_token: 0.000001
-      cache_read_input_token_cost: 0.00000005
-      output_cost_per_token: 0.000005
-      input_cost_per_token_above_272k_tokens: 0.000002
-      cache_read_input_token_cost_above_272k_tokens: 0.0000001
-      output_cost_per_token_above_272k_tokens: 0.0000075
-      supports_vision: true
-
   # 高階：複雜分析、長文件（$2 / $0.10 / $10）
   - model_name: gpt-6.2-sol
     litellm_params:

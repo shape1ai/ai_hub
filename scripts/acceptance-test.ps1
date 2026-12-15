@@ -98,7 +98,7 @@ try {
         @{ p = 'A'; m = 'gpt-6-luna'; j = $P1; why = '甲在「甲」的子資料夾' }
     )
     if (-not $NoImage) { $expected += @{ p = 'A'; m = '橫式*'; j = $P1; why = '圖片依時間歸到前一筆的專案' } }
-    $expected += @{ p = 'A'; m = 'gpt-6.1-terra'; j = $P2; why = 'GPT-6.1 Terra 中 記在底層模型 gpt-6.1-terra' }
+    $expected += @{ p = 'A'; m = 'gpt-6.2-sol'; j = $P2; why = 'GPT-6.2 Sol 中 記在底層模型 gpt-6.2-sol' }
     $expected += @{ p = 'B'; m = 'gpt-6-luna'; j = $P1; why = '乙手動選了不在的專案，改用自動（唯一參與的專案）' }
 
     Test-Check "儀表板筆數 = $($expected.Count)" ($rows.Count -eq $expected.Count) "（實際 $($rows.Count) 筆）"

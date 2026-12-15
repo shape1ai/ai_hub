@@ -157,9 +157,9 @@ elif PHASE == "chat":
             r = requests.post(BASE + "/api/v1/images/generations", headers=hdr("A"),
                               json={"model": ref, "prompt": "簡單的藍色圓形圖示，白色背景"}, timeout=300)
             res["a_image"] = r.status_code if ref else "找不到連線 landscape"
-        # 6. A 在「乙」資料夾用 GPT-6.1 Terra 中
+        # 6. A 在「乙」資料夾用 GPT-6.2 Sol 中
         res["a_think_p2"] = chat("A", prompt="請想一想，再用一句話回答：三的平方是多少？",
-                                 model="gpt-6.1-terra-think", folder_id=fa[P2])[0]
+                                 model="gpt-6.2-sol-think", folder_id=fa[P2])[0]
     # 7. B 手動選了自己不在（或已結案）的專案 → 不擋下，改用自動判斷（B 只在甲 → 記到甲）
     vurl = BASE + "/api/v1/functions/id/project_selector/valves/user/update"
     requests.post(vurl, headers=hdr("B"), json={"current_project": P2})
