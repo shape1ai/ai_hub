@@ -77,24 +77,25 @@ model_list:
       output_cost_per_token_above_272k_tokens: 0.000015
       supports_vision: true
 
-  # 旗艦（預設不開放，約為 Sol 的 4 倍價格：$8 / $0.40 / $40）。要開放就拿掉下面的「# 」並重啟 litellm。
-  # - model_name: gpt-6.2-astra
-  #   litellm_params:
-  #     model: openai/responses/gpt-6.2-astra
-  #     api_key: os.environ/OPENAI_API_KEY
-  #     tools:
-  #       - type: web_search
-  #   model_info:
-  #     mode: responses
-  #     search_context_cost_per_query: {search_context_size_low: 0.01, search_context_size_medium: 0.01, search_context_size_high: 0.01}
-  #     input_cost_per_token: 0.000008
-  #     cache_read_input_token_cost: 0.0000004
-  #     output_cost_per_token: 0.00004
-  #     input_cost_per_token_above_272k_tokens: 0.000016
-  #     cache_read_input_token_cost_above_272k_tokens: 0.0000008
-  #     output_cost_per_token_above_272k_tokens: 0.00006
-  #     supports_vision: true
+  # 旗艦 gpt-6.2-astra（約為 Sol 的 4 倍價格），2026-12-15 起開放，用 add-model.ps1 加在下面。
 
+  # [add-model] 2026-12-15 新增，官方價格（每 100 萬 tokens）：輸入 $8 / 快取 $0.4 / 輸出 $40
+  - model_name: gpt-6.2-astra
+    litellm_params:
+      model: openai/responses/gpt-6.2-astra
+      api_key: os.environ/OPENAI_API_KEY
+      tools:
+        - type: web_search
+    model_info:
+      mode: responses
+      search_context_cost_per_query: {search_context_size_low: 0.01, search_context_size_medium: 0.01, search_context_size_high: 0.01}
+      input_cost_per_token: 0.000008
+      cache_read_input_token_cost: 0.0000004
+      output_cost_per_token: 0.00004
+      input_cost_per_token_above_272k_tokens: 0.000016
+      cache_read_input_token_cost_above_272k_tokens: 0.0000008
+      output_cost_per_token_above_272k_tokens: 0.00006
+      supports_vision: true
 
   # [add-model.ps1] 用 scripts\add-model.ps1 新增的模型會自動加在這一行上面。請勿刪除或修改這一行。
 
