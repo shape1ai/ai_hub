@@ -28,7 +28,7 @@
   .\scripts\add-model.ps1 -Name gpt-6-luna -Remove
 
 .PARAMETER DisplayName
-  同仁在模型選單看到的名稱（例如 "Luna 2｜快速"）。省略時用模型代號。
+  同仁在模型選單看到的名稱（例如 "GPT-7 Luna 輕度"，官方名稱 + 推理等級）。省略時用模型代號。
 
 .PARAMETER Effort
   推理程度預設值：low（預設，快、省）、medium、high，或 none。
