@@ -77,12 +77,13 @@ model_list:
       output_cost_per_token_above_272k_tokens: 0.000015
       supports_vision: true
 
-  # 旗艦 gpt-6.2-astra（約為 Sol 的 4 倍價格），2026-12-15 起開放，用 add-model.ps1 加在下面。
+  # 旗艦 gpt-6.3-astra（約為 Sol 的 4 倍價格），2026-12-15 起開放（取代 gpt-6.2-astra，價格相同），用 add-model.ps1 加在下面。
+  # Open WebUI 另有自訂模型 gpt-6.3-astra-think（GPT-6.3 Astra 中，reasoning_effort medium），花費記在 gpt-6.3-astra。
 
   # [add-model] 2026-12-15 新增，官方價格（每 100 萬 tokens）：輸入 $8 / 快取 $0.4 / 輸出 $40
-  - model_name: gpt-6.2-astra
+  - model_name: gpt-6.3-astra
     litellm_params:
-      model: openai/responses/gpt-6.2-astra
+      model: openai/responses/gpt-6.3-astra
       api_key: os.environ/OPENAI_API_KEY
       tools:
         - type: web_search
