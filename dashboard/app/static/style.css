@@ -326,3 +326,22 @@ textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--border); bo
 .by-person .c1 { background: var(--q1); } .by-person .c2 { background: var(--q2); } .by-person .c3 { background: var(--q3); } .by-person .c4 { background: var(--q4); }
 .by-person .c5 { background: var(--q5); } .by-person .c6 { background: var(--q6); } .by-person .c7 { background: var(--q7); } .by-person .c8 { background: var(--q8); }
 .rk-value .rk-count { color: var(--muted); font-size: 12px; font-weight: 400; margin-right: 6px; }
+
+/* 依人：點「N 次」彈出的模型小框（static/filters.js） */
+button.rk-count {
+  font: inherit; color: var(--muted); font-size: 12px; font-weight: 400; margin-right: 6px;
+  background: none; border: 0; padding: 1px 4px; border-radius: 6px; cursor: pointer;
+  text-decoration: underline dotted; text-underline-offset: 3px;
+}
+button.rk-count:hover, button.rk-count[aria-expanded="true"] { background: var(--surface-2); color: var(--ink); }
+button.rk-count:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 1px; }
+.count-popover {
+  position: fixed; z-index: 50; width: max-content; min-width: 240px; max-width: min(360px, calc(100vw - 16px));
+  background: var(--surface); color: var(--ink); border-radius: 12px; padding: 12px 14px 10px;
+  box-shadow: 0 8px 28px rgba(31, 30, 29, 0.18), inset 0 0 0 1px var(--border);
+}
+.count-popover[hidden] { display: none; }
+.count-popover .cp-title { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+.count-popover .cp-title span { color: var(--muted); font-weight: 400; font-size: 12px; }
+.count-popover table.inner { margin: 2px 0 6px; }
+.count-popover .cp-note { margin: 0; color: var(--muted); font-size: 11px; }

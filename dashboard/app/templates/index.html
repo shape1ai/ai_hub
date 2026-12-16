@@ -198,7 +198,19 @@
           {% endif %}
         </div>
         <div class="rk-side">
-          <span class="rk-value"><span class="rk-count">{{ p.count }} 次</span>{{ p.spend | usd }}</span>
+          <span class="rk-value"><button type="button" class="rk-count count-pop" aria-haspopup="dialog" aria-expanded="false" aria-controls="models-{{ loop.index }}" aria-label="{{ p.count }} 次，看用了哪些模型" title="看用了哪些模型">{{ p.count }} 次</button>{{ p.spend | usd }}</span>
+          <div class="count-popover" id="models-{{ loop.index }}" role="dialog" aria-label="{{ p.person }} 用了哪些模型" hidden>
+            <div class="cp-title">{{ p.person }}<span>{{ p.count }} 次</span></div>
+            <table class="inner">
+              <thead><tr><th>模型</th><th class="num">次數</th><th class="num">佔</th><th class="num">花費</th></tr></thead>
+              <tbody>
+              {% for m in p.models %}
+                <tr><td>{{ m.model }}</td><td class="num">{{ m.count }}</td><td class="num">{{ m.share | share }}</td><td class="num">{{ m.spend | usd }}</td></tr>
+              {% endfor %}
+              </tbody>
+            </table>
+            <p class="cp-note">輕度／中／高合計在同一個模型。</p>
+          </div>
           {{ ring(p.share, p.person ~ ' 佔所選期間' ~ ('這個專案' if project else '全部') ~ '花費') }}
         </div>
         {% if not project and p.projects %}
@@ -301,5 +313,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/filters.js?v=1" defer></script>
+<script src="/static/filters.js?v=2" defer></script>
 {% endblock %}

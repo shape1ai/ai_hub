@@ -10,6 +10,7 @@
 
 import json
 import os
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
@@ -34,6 +35,27 @@ HISTORY_START = date(2026, 1, 1)  # 平台啟用前沒有資料；專案累計�
 
 CATEGORIES = ("文字", "圖片", "影片")
 STATUS_ACTIVE, STATUS_CLOSED, STATUS_DELETED, STATUS_NONE = "進行中", "結案", "已刪除", "—"
+
+
+_GPT_ID = re.compile(r"^gpt-(\d+(?:\.\d+)*)-([a-z]+)$")
+
+
+def model_label(model: str) -> str:
+    """模型代號 → 官方名稱（gpt-6.2-sol → GPT-6.2 Sol）；其他（圖片、Gemini）照原名。
+
+    花費紀錄只有底層模型，看不出推理等級（輕度／中／高都算在同一個模型）。
+    """
+    model = model or ""
+    m = _GPT_ID.match(model)
+    if m:
+        return f"GPT-{m.group(1)} {m.group(2).capitalize()}"
+    if model.startswith("text-embedding"):
+        return "知識庫索引"  # 上傳檔案、知識庫建立搜尋索引
+    if model == "gpt-image-edit":
+        return "圖片：改圖"
+    if "(" in model and "$" in model:  # 生圖預設，例如「自動(依描述)$0.035-0.045」
+        return "圖片：" + model.split("(", 1)[0]
+    return model or "（未知模型）"
 
 
 class DataError(Exception):
@@ -403,6 +425,7 @@ def summarize(
     person_spend: dict[str, float] = defaultdict(float)
     person_count: dict[str, int] = defaultdict(int)
     person_projects: dict[str, dict[str, list]] = defaultdict(lambda: defaultdict(lambda: [0.0, 0]))
+    person_models: dict[str, dict[str, list]] = defaultdict(lambda: defaultdict(lambda: [0.0, 0]))
     person_month: dict[str, float] = defaultdict(float)
     for r in rows:
         if r.person in hidden_people:
@@ -412,6 +435,9 @@ def summarize(
         cell = person_projects[r.person][DELETED_LABEL if is_deleted(r.project) else r.project]
         cell[0] += r.spend
         cell[1] += 1
+        mcell = person_models[r.person][r.model]
+        mcell[0] += r.spend
+        mcell[1] += 1
     for r in all_rows:
         if month_start <= r.when.date() <= today:
             person_month[r.person] += r.spend
@@ -433,6 +459,15 @@ def summarize(
                 "spend": spend,
                 "share": _share(spend, s.total),
                 "count": person_count[person],
+                # 點「N 次」彈出的小框：這個人在所選期間用了哪些模型（次數多→少）
+                "models": sorted(
+                    (
+                        {"model": model_label(k), "count": v[1], "spend": v[0],
+                         "share": _share(v[1], person_count[person])}
+                        for k, v in person_models[person].items()
+                    ),
+                    key=lambda x: (-x["count"], -x["spend"], x["model"]),
+                ),
                 "projects": projects,
                 "segments": segments,
                 "alert": person_alert,
