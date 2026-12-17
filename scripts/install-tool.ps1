@@ -1,8 +1,9 @@
 ﻿<#
 .SYNOPSIS
   安裝或更新 AI Hub 的工具，並掛到所有啟用中的聊天模型。也可以用 -Remove 移除（同時從模型上拿掉）。
-    -Tool file_output（預設）：產生檔案（TXT／Markdown／Word／Excel）
+    -Tool file_output（預設）：產生檔案（TXT／Markdown／Word／Excel／SVG）
     -Tool project_knowledge：加入專案知識庫
+    -Tool image_tools：圖片處理（轉向量 SVG、燙金模擬）
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\scripts\install-tool.ps1
@@ -16,7 +17,7 @@
     - 掛到每個啟用中的聊天模型，同仁不用自己打開
 #>
 param(
-    [ValidateSet('file_output', 'project_knowledge')]
+    [ValidateSet('file_output', 'project_knowledge', 'image_tools')]
     [string]$Tool = 'file_output',
     [switch]$Remove
 )

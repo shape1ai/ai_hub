@@ -1,7 +1,7 @@
 """
 title: 產生檔案（TXT／Markdown／Word／Excel／SVG）
 author: AI Hub
-version: 1.2.0
+version: 1.2.1
 description: 讓 AI 把內容存成 .txt、.md、Word（.docx）、Excel（.xlsx）或 SVG 向量檔，回覆裡會出現檔案，點檔名即可下載。只有本人（與管理者）下載得到。
 """
 
@@ -565,8 +565,8 @@ class Tools:
         Save an SVG vector graphic the user can open and edit in Illustrator, Figma or Inkscape; a preview is shown in the chat.
         Use this when the user asks for a vector file / SVG / 向量檔 / 可編輯的圖 / AI 可以開的檔 (logos, letterforms, line art,
         icons, patterns, layouts, print artwork). You write the SVG code yourself, so it suits shapes you can describe with
-        paths, lines and fills. It CANNOT trace or convert an uploaded photo or generated image into vectors: say so and
-        suggest Illustrator's Image Trace (影像描圖) for that, or offer to redraw the design from scratch as clean vectors.
+        paths, lines and fills. To convert an image already in the conversation into vectors, use trace_image_to_svg
+        instead (if that tool is not available, suggest Illustrator's Image Trace / 影像描圖, or redraw it as clean vectors).
         Write a COMPLETE standalone SVG:
           - <svg xmlns="http://www.w3.org/2000/svg" ...> with a viewBox. For print give the physical size too,
             e.g. width="90mm" height="180mm" viewBox="0 0 900 1800" (10 units = 1 mm).
