@@ -1,8 +1,8 @@
 """
-title: 產生檔案（TXT／Markdown／Word／Excel）
+title: 產生檔案（TXT／Markdown／Word／Excel／SVG）
 author: AI Hub
-version: 1.1.0
-description: 讓 AI 把內容存成 .txt、.md、Word（.docx）或 Excel（.xlsx）檔，回覆裡會出現檔案，點檔名即可下載。只有本人（與管理者）下載得到。
+version: 1.2.0
+description: 讓 AI 把內容存成 .txt、.md、Word（.docx）、Excel（.xlsx）或 SVG 向量檔，回覆裡會出現檔案，點檔名即可下載。只有本人（與管理者）下載得到。
 """
 
 # 安裝／更新：powershell -ExecutionPolicy Bypass -File .\scripts\install-tool.ps1
@@ -10,6 +10,8 @@ description: 讓 AI 把內容存成 .txt、.md、Word（.docx）或 Excel（.xls
 #   - Word：用容器內的 pandoc 把 Markdown 轉成 .docx。轉檔前先拿掉圖片與原始區塊，所以不會讀主機檔案、
 #     不會連網路（AI 寫的圖片連結不會被抓進檔案），再用 python-docx 設定中文字型與表格框線。
 #   - Excel：用 openpyxl 依 AI 給的表格資料建立 .xlsx（標題列粗體、凍結、篩選、自動欄寬）。
+#   - SVG：AI 直接寫的向量圖。存檔前用 lxml 解析並清掉 script、事件屬性、外部連結與外部圖片，
+#     不讀任何檔案或網址；對話裡同時顯示一張預覽圖（瀏覽器用 <img> 顯示 SVG 不會執行程式）。
 # 檔案存在 Open WebUI 自己的檔案區（和同仁上傳的附件同一個地方），每日備份會一起備份。
 
 import asyncio
@@ -34,12 +36,14 @@ TEXT_FORMATS = {
 }
 DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+SVG_TYPE = "image/svg+xml"
+MAX_SVG_ELEMENTS = 100000
 DEFAULT_NAME = "AI Hub 檔案"
 PREVIEW_CHARS = 20000  # 文字檔點開時的預覽內容（存在對話裡），超過的部分只在下載的檔案裡
 CJK_FONT = "微軟正黑體"  # Windows 內建；Word 檔的中文字型
 MAX_SHEETS = 20
 MAX_CELLS = 200000
-NOT_SUPPORTED = "目前可以產生 .md、.txt、Word（.docx）、Excel（.xlsx）。PowerPoint 和 PDF 還不支援（PDF 可以請使用者在 Word 另存成 PDF）。"
+NOT_SUPPORTED = "目前可以產生 .md、.txt、Word（.docx）、Excel（.xlsx）、SVG 向量檔。PowerPoint 和 PDF 還不支援（PDF 可以請使用者在 Word 另存成 PDF）。"
 _REFERENCE_DOCX = None
 
 
@@ -50,10 +54,98 @@ def err(message: str) -> str:
 def clean_filename(name: str, ext: str) -> str:
     name = (name or "").strip()
     name = name.replace("\\", "/").split("/")[-1]  # 不允許路徑
-    name = re.sub(r"\.(md|markdown|txt|text|docx?|xlsx?|csv)$", "", name, flags=re.IGNORECASE)
+    name = re.sub(r"\.(md|markdown|txt|text|docx?|xlsx?|csv|svg)$", "", name, flags=re.IGNORECASE)
     name = re.sub(r'[\x00-\x1f<>:"|?*]', "", name).strip(" .")
     name = re.sub(r"\s+", " ", name)[:80].strip(" .")
     return f"{name or DEFAULT_NAME}.{ext}"
+
+
+# ---------------------------------------------------------------- SVG
+
+SVG_NS = "http://www.w3.org/2000/svg"
+XLINK_NS = "http://www.w3.org/1999/xlink"
+_SVG_DROP = {"script", "foreignObject", "iframe", "object", "embed", "audio", "video", "canvas",
+             "animate", "animateMotion", "animateTransform", "set", "discard", "handler", "listener"}
+_SAFE_DATA_IMAGE = re.compile(r"^data:image/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=\s]+$", re.IGNORECASE)
+_CSS_URL = re.compile(r"url\(\s*(['\"]?)(?!#)[^)]*\1\s*\)", re.IGNORECASE)
+
+
+def _local(name) -> str:
+    return name.split("}", 1)[-1] if isinstance(name, str) else ""
+
+
+def _safe_href(value: str) -> bool:
+    value = (value or "").strip()
+    return value.startswith("#") or bool(_SAFE_DATA_IMAGE.match(value))
+
+
+def sanitize_svg(svg: str):
+    """解析 AI 寫的 SVG，拿掉會執行程式或讀外部資源的部分。回傳 (bytes, 說明 dict)。格式不對時丟 ValueError。"""
+    from lxml import etree
+
+    text = svg.strip()
+    fence = re.match(r"^```[a-zA-Z]*\s*\n(.*?)\n?```$", text, re.DOTALL)
+    if fence:
+        text = fence.group(1).strip()
+    if re.search(r"<!(DOCTYPE|ENTITY)", text, re.IGNORECASE):
+        raise ValueError("SVG 裡不能有 <!DOCTYPE> 或 <!ENTITY>，請拿掉再試一次。")
+    text = re.sub(r"^<\?xml[^>]*\?>\s*", "", text)
+    start = text.find("<svg")
+    if start < 0:
+        raise ValueError("找不到 <svg> 開頭，請給完整的 SVG 原始碼。")
+    text = text[start:]
+    head_end = text.find(">")
+    if 'xmlns="' not in text[:head_end] and "xmlns='" not in text[:head_end]:
+        text = text.replace("<svg", f'<svg xmlns="{SVG_NS}"', 1)
+    if "xlink:" in text and "xmlns:xlink" not in text[: text.find(">")]:
+        text = text.replace("<svg", f'<svg xmlns:xlink="{XLINK_NS}"', 1)
+
+    parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False, huge_tree=False,
+                             remove_comments=True, remove_pis=True)
+    try:
+        root = etree.fromstring(text.encode("utf-8"), parser)
+    except etree.XMLSyntaxError as e:
+        raise ValueError(f"SVG 格式有誤（{e}），請修正後再試一次。")
+    if _local(root.tag) != "svg":
+        raise ValueError("最外層必須是 <svg>。")
+
+    removed = 0
+    for el in list(root.iter()):
+        if el is root:
+            continue
+        if not isinstance(el.tag, str) or _local(el.tag) in _SVG_DROP:
+            parent = el.getparent()
+            if parent is not None:
+                parent.remove(el)
+                removed += 1
+    count = 0
+    for el in root.iter():
+        if not isinstance(el.tag, str):
+            continue
+        count += 1
+        for attr in list(el.attrib):
+            name = _local(attr)
+            value = el.attrib[attr]
+            if name.lower().startswith("on") or (name == "href" and not _safe_href(value)):
+                del el.attrib[attr]
+                removed += 1
+            elif name == "style" and _CSS_URL.search(value):
+                el.attrib[attr] = _CSS_URL.sub("none", value)
+            elif isinstance(value, str) and re.search(r"javascript:", value, re.IGNORECASE):
+                del el.attrib[attr]
+                removed += 1
+        if _local(el.tag) == "style" and el.text:
+            el.text = _CSS_URL.sub("none", re.sub(r"@import[^;]*;?", "", el.text, flags=re.IGNORECASE))
+    if count > MAX_SVG_ELEMENTS:
+        raise ValueError(f"圖形元素超過 {MAX_SVG_ELEMENTS} 個，請簡化或拆成幾個檔案。")
+    if not root.get("viewBox") and not (root.get("width") and root.get("height")):
+        raise ValueError("請在 <svg> 加上 viewBox（例如 viewBox=\"0 0 900 1800\"），否則開啟時大小不確定。")
+
+    data = etree.tostring(root, xml_declaration=True, encoding="UTF-8")
+    info = {"elements": count, "width": root.get("width"), "height": root.get("height"),
+            "viewBox": root.get("viewBox"), "removed_unsafe_parts": removed,
+            "layers": [g.get("id") for g in root if _local(g.tag) == "g" and g.get("id")][:30]}
+    return data, info
 
 
 # ---------------------------------------------------------------- Word
@@ -264,7 +356,8 @@ def sheets_to_xlsx(sheets) -> bytes:
 
 # ---------------------------------------------------------------- 存檔（共用）
 
-async def save_file(name, data: bytes, content_type: str, preview, request, user_info, emitter, chat_id, message_id):
+async def save_file(name, data: bytes, content_type: str, preview, request, user_info, emitter, chat_id, message_id,
+                    image_preview: bool = False, extra_result: dict | None = None):
     try:
         from fastapi import UploadFile
         from starlette.datastructures import Headers
@@ -301,9 +394,11 @@ async def save_file(name, data: bytes, content_type: str, preview, request, user
     if preview is not None:
         entry["file"] = {"data": {"content": preview[:PREVIEW_CHARS]}}
     files = [entry]
+    if image_preview:
+        files = [{"type": "image", "url": url}, entry]
     if saved_chat and message_id:
         try:
-            saved = await Chats.add_message_files_by_id_and_message_id(chat_id, message_id, [entry])
+            saved = await Chats.add_message_files_by_id_and_message_id(chat_id, message_id, list(files))
             if saved:
                 files = saved
         except Exception:
@@ -316,6 +411,7 @@ async def save_file(name, data: bytes, content_type: str, preview, request, user
                 "status": "success",
                 "filename": name,
                 "size_bytes": len(data),
+                **(extra_result or {}),
                 "message": "The file is already shown in the chat; the user clicks it to preview and clicks its name "
                 "to download. Briefly say what the file contains. Do not paste the content again or write a link.",
             },
@@ -354,7 +450,8 @@ class Tools:
         """
         Save text as a downloadable .md (Markdown) or .txt file for the user.
         Use this ONLY when the user asks for a file, download or export as md/txt (e.g. "做成檔案", "給我 txt", "存成 Markdown").
-        For Word use create_word_file; for Excel use create_excel_file. PowerPoint and PDF are not available yet: say so.
+        For Word use create_word_file; for Excel use create_excel_file; for vector graphics use create_svg_file.
+        PowerPoint and PDF are not available yet: say so.
         Put the COMPLETE final text in `content`; it is saved exactly as given.
         After success the file is already shown in the chat: do not paste the full content again and do not write a download link.
 
@@ -451,4 +548,53 @@ class Tools:
         return await save_file(
             clean_filename(filename, "xlsx"), data, XLSX_TYPE, None,
             __request__, __user__, __event_emitter__, __chat_id__, __message_id__,
+        )
+
+
+    async def create_svg_file(
+        self,
+        filename: str,
+        svg: str,
+        __request__=None,
+        __user__: dict = None,
+        __event_emitter__=None,
+        __chat_id__: str = None,
+        __message_id__: str = None,
+    ) -> str:
+        """
+        Save an SVG vector graphic the user can open and edit in Illustrator, Figma or Inkscape; a preview is shown in the chat.
+        Use this when the user asks for a vector file / SVG / 向量檔 / 可編輯的圖 / AI 可以開的檔 (logos, letterforms, line art,
+        icons, patterns, layouts, print artwork). You write the SVG code yourself, so it suits shapes you can describe with
+        paths, lines and fills. It CANNOT trace or convert an uploaded photo or generated image into vectors: say so and
+        suggest Illustrator's Image Trace (影像描圖) for that, or offer to redraw the design from scratch as clean vectors.
+        Write a COMPLETE standalone SVG:
+          - <svg xmlns="http://www.w3.org/2000/svg" ...> with a viewBox. For print give the physical size too,
+            e.g. width="90mm" height="180mm" viewBox="0 0 900 1800" (10 units = 1 mm).
+          - Group parts into layers with <g id="背景">, <g id="主視覺">, <g id="文字"> ... (ids become layer names in
+            Illustrator). Keep the background its own layer so it can be hidden.
+          - Solid hex colours (e.g. #7A1F2B, #C9A35B). Prefer <path> with clean curves; avoid thousands of tiny elements.
+          - Letters and logos that must look exact should be drawn as paths. If you use <text>, the viewer needs the font
+            installed; mention that it should be converted to outlines (建立外框) before printing.
+          - No scripts, external links or external images (they are removed).
+        After success the preview and file are already shown in the chat: do not paste the SVG code or write a link;
+        briefly list the layers and what can be edited.
+
+        :param filename: Short descriptive file name in the user's language, without extension, e.g. "SAWC 羊年紅包 S".
+        :param svg: The complete SVG source code.
+        :return: JSON with the saved file's name, size and layers.
+        """
+        problem = self._check_text(svg)
+        if problem:
+            return err(problem.replace("content", "svg"))
+        try:
+            data, info = await asyncio.to_thread(sanitize_svg, svg)
+        except ValueError as e:
+            return err(str(e))
+        except Exception as e:
+            log.exception("[產生檔案] SVG 處理失敗")
+            return err(f"SVG 處理失敗：{e}")
+        return await save_file(
+            clean_filename(filename, "svg"), data, SVG_TYPE, None,
+            __request__, __user__, __event_emitter__, __chat_id__, __message_id__,
+            image_preview=True, extra_result=info,
         )
