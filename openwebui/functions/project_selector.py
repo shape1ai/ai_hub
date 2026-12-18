@@ -1,7 +1,7 @@
 """
 title: 專案選單（AI Hub 記帳）
 author: ai-hub
-version: 2.4.0
+version: 2.5.0
 description: 自動判斷每筆請求屬於哪個專案（對話所在的專案資料夾 → 手動選擇 → 唯一參與的專案 → 內部／未分類），貼上專案標籤給 LiteLLM 記帳，並在回覆上方顯示「記帳專案」。專案資料夾自動掛上同名的專案知識庫。專案 = Open WebUI 群組。
 """
 
@@ -190,6 +190,25 @@ def add_knowledge_hint(body: dict, project: str, kb_name: str) -> None:
         "使用者要求把新的決定、偏好或定稿內容記到專案知識庫時，用「加入專案知識庫」工具"
         "（add_to_project_knowledge）新增一筆；使用者沒有要求就不要寫入。"
     )
+    append_system(body, hint)
+
+
+# 圖片、影片的使用規則（2026-12-18）：「圖片」開關預設開啟後，避免沒要圖卻生圖；要延續前一張圖時用改圖，不要重畫
+MEDIA_HINT = (
+    "圖片與影片規則：只有使用者明確要圖片（畫、生圖、做一張圖、海報、插畫、改這張圖等）才呼叫生圖或改圖；"
+    "只是要點子、方向、文案、說明或流程時，用文字回答，需要的話最後問要不要畫出來。"
+    "影片（generate_video）費用高，只有使用者明確要影片、短片、MP4 時才做；要 GIF 用 create_gif。"
+)
+EDIT_HINT = (
+    "改圖規則：使用者要延續、保留或參考這段對話中先前任何一張圖片（上傳的或生成的）的元素"
+    "（角色、商品、Logo、構圖、配色、風格、文字）時，一律用 edit_image，把那張圖的網址放進 image_urls"
+    "（生成的圖網址在先前生圖或改圖工具結果的 images[].url，例如 /api/v1/files/…/content；"
+    "要合併多張就全部放進去），不要用 generate_image 重畫，因為 generate_image 看不到先前的圖、一定會畫得不一樣。"
+    "只有使用者要一張和先前無關的全新圖片時才用 generate_image。"
+)
+
+
+def append_system(body: dict, hint: str) -> None:
     messages = body.get("messages")
     if not isinstance(messages, list):
         return
@@ -338,6 +357,13 @@ class Filter:
                     add_knowledge_hint(body, project, kb[1])
             except Exception:
                 log.exception("[專案選單] 加入知識庫提示失敗")
+
+        # 圖片、影片規則（背景工作不加）；「圖片」開關打開時再加改圖規則
+        if not metadata.get("task"):
+            features = body.get("features") or metadata.get("features") or {}
+            append_system(body, MEDIA_HINT)
+            if features.get("image_generation"):
+                append_system(body, EDIT_HINT)
 
         if __event_emitter__:
             try:

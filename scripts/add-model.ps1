@@ -133,6 +133,8 @@ async def main():
                 tool_ids.append(tool_id)
         if tool_ids:
             meta["toolIds"] = tool_ids
+        # 「圖片」開關預設開啟（2026-12-18 管理者決定；何時生圖由專案選單過濾器的規則約束）
+        meta["defaultFeatureIds"] = ["image_generation"]
         form = ModelForm(id=name, base_model_id=None, name=display, meta=meta, params=params,
                          access_grants=grants, is_active=True)
         if existing:
