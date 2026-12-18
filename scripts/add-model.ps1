@@ -128,7 +128,7 @@ async def main():
         # Attach the AI Hub tools (scripts/install-tool.ps1) that are installed; keep tools already on the model
         existing = await Models.get_model_by_id(name)
         tool_ids = list(((existing.meta.model_dump() if existing else {}) or {}).get("toolIds") or [])
-        for tool_id in ("aihub_file_output", "aihub_project_knowledge", "aihub_image_tools"):
+        for tool_id in ("aihub_file_output", "aihub_project_knowledge", "aihub_image_tools", "aihub_video_tools"):
             if await Tools.get_tool_by_id(tool_id) and tool_id not in tool_ids:
                 tool_ids.append(tool_id)
         if tool_ids:

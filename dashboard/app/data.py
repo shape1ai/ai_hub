@@ -53,6 +53,8 @@ def model_label(model: str) -> str:
         return "知識庫索引"  # 上傳檔案、知識庫建立搜尋索引
     if model == "gpt-image-edit":
         return "圖片：改圖"
+    if model == "gemini-omni-video":
+        return "影片：Gemini Omni"  # 影片工具（openwebui/tools/video_tools.py）
     if "(" in model and "$" in model:  # 生圖預設，例如「自動(依描述)$0.035-0.045」
         return "圖片：" + model.split("(", 1)[0]
     return model or "（未知模型）"
@@ -116,9 +118,10 @@ def parse_tags(raw) -> tuple[str | None, str | None]:
     return project, chat_id
 
 
-def category_of(call_type: str | None) -> str:
+def category_of(call_type: str | None, model: str | None = None) -> str:
     ct = (call_type or "").lower()
-    if "video" in ct:
+    # 影片工具走 Gemini Interactions API（call_type＝acreate_interaction），只能從模型名稱看出是影片
+    if "video" in ct or "video" in (model or "").lower():
         return "影片"
     if "image" in ct:
         return "圖片"
@@ -189,7 +192,7 @@ def fetch_rows(start: date, end: date) -> list[SpendRow]:
         if not project and chat_id in chat_projects:
             counts = chat_projects[chat_id]
             project = max(counts, key=counts.get)
-        if not project and end_user and category_of(call_type) != "文字":
+        if not project and end_user and category_of(call_type, model) != "文字":
             nearby = [
                 (abs((t - started).total_seconds()), p)
                 for t, p in tagged_by_person.get(end_user, [])
@@ -202,7 +205,7 @@ def fetch_rows(start: date, end: date) -> list[SpendRow]:
                 when=to_local(started),
                 spend=float(spend or 0),
                 model=model or "（未知模型）",
-                category=category_of(call_type),
+                category=category_of(call_type, model),
                 person=(end_user or "").strip() or UNKNOWN_PERSON,
                 project=project or UNCLASSIFIED,
             )

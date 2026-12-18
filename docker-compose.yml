@@ -163,7 +163,7 @@ services:
   # ------------------------------------------------------------------
   dashboard:
     build: ./dashboard
-    image: ai-hub-dashboard:1.6.3
+    image: ai-hub-dashboard:1.6.4
     restart: unless-stopped
     environment:
       LITELLM_DB_URL: postgresql://dashboard_ro:${DASHBOARD_DB_PASSWORD}@postgres:5432/litellm

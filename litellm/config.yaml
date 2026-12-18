@@ -202,17 +202,15 @@ model_list:
       mode: embedding
       input_cost_per_token: 0.00000002
 
-  # ---------------- 影片（目前不能用，2026-12-18） ----------------
-  # Gemini API 的 Veo 已在 2026-10-22 全部停用，下面這段取消註解也不會動。
-  # Google 現在的影片模型是 gemini-omni-1.2-flash（約 $0.07／秒，720p），但它走 Interactions API；
-  # Open WebUI 0.13.4 的影片功能只會呼叫 OpenAI 格式的 /videos，LiteLLM 1.108.17 對 Gemini 會轉成
-  # Veo 的 :predictLongRunning，Omni 回 NOT_FOUND（2026-12-18 實測）。要開放影片需另做工具，見維運手冊 5.5。
-  # - model_name: veo
-  #   litellm_params:
-  #     model: gemini/veo-3.1-fast-generate-001
-  #     api_key: os.environ/GEMINI_API_KEY
-  #   model_info:
-  #     mode: video_generation
+  # ---------------- 影片（2026-12-18） ----------------
+  # Gemini API 的 Veo 已在 2026-10-22 全部停用；現在的影片模型是 gemini-omni-1.2-flash，走 Interactions API
+  # （LiteLLM 路由 /v1beta/interactions）。Open WebUI 內建的影片功能打不到它（只會呼叫 /videos），
+  # 所以由 Open WebUI 工具「影片生成」（openwebui/tools/video_tools.py）呼叫這個名稱。
+  # 價格：影片輸出 $12／百萬 tokens，720p 每秒 5,792 tokens ≈ $0.07／秒（10 秒約 $0.70）。
+  - model_name: gemini-omni-video
+    litellm_params:
+      model: gemini/gemini-omni-1.2-flash
+      api_key: os.environ/GEMINI_API_KEY
 
 litellm_settings:
   # 不同供應商不支援的參數直接忽略，避免切換模型時報錯
