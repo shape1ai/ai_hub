@@ -172,10 +172,20 @@ model_list:
       output_format: png
       quality: medium
     model_info: *gpt_image_info
-  - model_name: nano-banana
+  # Gemini 生圖（2026-12-18）：Nano Banana 3，生圖、改圖都走這個名稱（Open WebUI 圖片設定的 nanobanana 連線）。
+  # 名稱要英文（改圖標頭，見上）。價格由 LiteLLM 內建：輸入 $1.50、圖片輸出 $30／百萬 tokens（實測 1K 約 $0.04–0.05、2K 約 $0.06／張，含提示詞與思考）。
+  - model_name: NanoBanana3(Gemini)$0.04-0.05
     litellm_params:
-      model: gemini/gemini-3.1-flash-image
+      model: gemini/gemini-nano-banana-3
       api_key: os.environ/GEMINI_API_KEY
+    model_info:
+      mode: image_generation
+  - model_name: NanoBanana3(2K)$0.06
+    litellm_params:
+      model: gemini/gemini-nano-banana-3
+      api_key: os.environ/GEMINI_API_KEY
+      imageConfig:
+        imageSize: 2K
     model_info:
       mode: image_generation
 
