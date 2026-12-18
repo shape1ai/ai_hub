@@ -135,6 +135,17 @@ model_list:
   - model_name: gpt-image-edit
     litellm_params: *gpt_image_params
     model_info: *gpt_image_info
+  # 去背素材（2026-12-18）：生圖、改圖都輸出透明背景 PNG（拆分素材、Logo、貼圖用）。
+  # Open WebUI 改圖不會送 background 參數，所以由這裡固定加上；名稱必須是英文（理由同上）。
+  # Open WebUI 圖片設定有一條「cutout」連線，生圖、改圖都勾。名稱有括號和 $，儀表板顯示「圖片：Transparent」。
+  - model_name: Transparent(PNG)$0.04-0.05
+    litellm_params:
+      model: openai/gpt-image-2.6-flare
+      api_key: os.environ/OPENAI_API_KEY
+      background: transparent
+      output_format: png
+      quality: medium
+    model_info: *gpt_image_info
   - model_name: nano-banana
     litellm_params:
       model: gemini/gemini-3.1-flash-image
