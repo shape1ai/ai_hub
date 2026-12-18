@@ -154,6 +154,9 @@ class Tools:
         to animate an image in the conversation (set reference_images). It costs real money (about US$0.07 per
         second at 720p, about $0.10 per second at 1080p), so if the user gave no length, use the default and tell
         them the cost afterwards; never generate more than one video per request unless asked.
+        This tool outputs MP4 only, never GIF. If the user asks for a GIF (or 動圖 / 貼圖), do NOT call it: say
+        AI Hub cannot make GIF files yet (and cannot convert the MP4 to GIF), and offer an MP4 clip instead (state
+        the approximate cost); call it only after they agree. Only 16:9 and 9:16 exist: no square or custom sizes.
 
         Write `prompt` like a film director, in English or the user's language: subject and action, setting,
         camera movement (e.g. slow push-in, tracking shot), lighting and mood, style (realistic, 3D, flat
